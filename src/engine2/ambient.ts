@@ -4,7 +4,7 @@
  * one chord may span all 4.
  */
 
-import type { NoteName, ScaleType } from '../types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
@@ -113,5 +113,10 @@ export class AmbientComposer implements MoodComposer {
 
   cadenceFor(_sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): CadenceType {
     return 'open';
+  }
+
+  tonicQuality(): ChordQuality {
+    // Ambient prefers the unresolved hover of sus2 over a triad's tonic.
+    return 'sus2';
   }
 }

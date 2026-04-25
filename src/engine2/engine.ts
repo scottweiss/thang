@@ -1,12 +1,19 @@
 /**
  * engine2 top-level — maintains a Piece, advances phrases, renders to
- * Strudel. The tick-driven outer controller calls `maybeAdvance(elapsedSec)`
- * once per tick and asks for the current pattern.
+ * Strudel. The runtime calls `advance(elapsedSec)` once per tick and asks
+ * for the current pattern when the phrase changes.
+ *
+ * Composition responsibilities:
+ *   - Each section picks ONE base motif; phrases derive from it via
+ *     developMotif() (identity → sequence → fragment/augment → recap).
+ *   - The last phrase of every section is forced into a 'closed' cadence,
+ *     and its progression's last chord is rewritten to land on tonic.
+ *   - Each phrase's progression is otherwise the composer's choice.
  */
 
-import type { Mood } from '../types';
-import type { Piece, Section, Phrase, SectionType } from './types';
-import type { MoodComposer } from './mood-composer';
+import type { Mood, ChordQuality } from '../types';
+import type { Piece, Section, Phrase, SectionType, Motif } from './types';
+import type { MoodComposer, Progression } from './mood-composer';
 import { PlantasiaComposer } from './plantasia';
 import { TranceComposer } from './trance';
 import { AmbientComposer } from './ambient';
@@ -18,7 +25,9 @@ import { BlockheadComposer } from './blockhead';
 import { FlimComposer } from './flim';
 import { XtalComposer } from './xtal';
 import { SyroComposer } from './syro';
+import { DnbComposer } from './dnb';
 import { renderPhrase } from './performer';
+import { developMotif, pickVariant } from './motif-development';
 
 const SECTION_ORDER: SectionType[] = ['intro', 'build', 'peak', 'breakdown', 'groove'];
 
@@ -34,6 +43,7 @@ const COMPOSERS: Partial<Record<Mood, () => MoodComposer>> = {
   flim:      () => new FlimComposer(),
   xtal:      () => new XtalComposer(),
   syro:      () => new SyroComposer(),
+  dnb:       () => new DnbComposer(),
 };
 
 /** True iff we have an engine2 composer for this mood */
@@ -41,12 +51,85 @@ export function hasEngine2(mood: Mood): boolean {
   return mood in COMPOSERS;
 }
 
-function buildPhrase(composer: MoodComposer, scaleType: string, sectionType: SectionType, phraseIdx: number, totalPhrases: number): Phrase {
-  const prog = composer.buildProgression(scaleType as any);
-  const motif = composer.buildMotif(scaleType as any);
-  const bars = 4;                                      // phrase is always 4 bars for now
-  const motifSlots = composer.motifSlots(bars);
+export const ENGINE2_MOODS: Mood[] = Object.keys(COMPOSERS) as Mood[];
+
+/**
+ * Force the progression's last chord to land on the desired cadence target.
+ * Returns a new Progression — does not mutate the input.
+ *
+ *   'closed' → land on degree 0 (tonic) with the mood's tonic quality
+ *   'half'   → land on degree 4 (V) with a dominant quality
+ *   'open'   → return progression unchanged
+ *
+ * The progression keeps its barsPerChord and length; only the trailing
+ * chord swaps. If the natural progression already ends on the cadence
+ * target, this is a no-op.
+ */
+function enforceCadence(
+  prog: Progression,
+  cadence: 'open' | 'half' | 'closed',
+  tonicQ: ChordQuality,
+  scaleType: string,
+): Progression {
+  if (cadence === 'open') return prog;
+  const last = prog.degrees.length - 1;
+  if (last < 0) return prog;
+  const degrees = [...prog.degrees];
+  const qualities = [...prog.qualities];
+  if (cadence === 'closed') {
+    degrees[last] = 0;
+    qualities[last] = tonicQ;
+  } else {
+    // 'half' — land on V. In major-family scales the V is major (often dom7
+    // when leading back to tonic); in minor we use the harmonic-minor major V.
+    const isMinor = ['minor', 'aeolian', 'phrygian', 'locrian', 'dorian'].includes(scaleType);
+    degrees[last] = 4;
+    qualities[last] = isMinor ? 'maj' : 'dom7';
+  }
+  return { degrees, qualities, barsPerChord: prog.barsPerChord };
+}
+
+/**
+ * Pick the mood's tonic chord quality for cadence enforcement. Honours the
+ * composer's optional override; otherwise inspects the natural progression
+ * for the quality at degree 0; otherwise picks 'maj' or 'min' from scale.
+ */
+function resolveTonicQuality(
+  composer: MoodComposer,
+  prog: Progression,
+  scaleType: string,
+): ChordQuality {
+  const explicit = composer.tonicQuality?.();
+  if (explicit) return explicit;
+  for (let i = 0; i < prog.degrees.length; i++) {
+    if (prog.degrees[i] === 0) return prog.qualities[i];
+  }
+  const isMinor = ['minor', 'aeolian', 'phrygian', 'locrian'].includes(scaleType);
+  return isMinor ? 'min' : 'maj';
+}
+
+function buildPhrase(
+  composer: MoodComposer,
+  scaleType: string,
+  sectionType: SectionType,
+  phraseIdx: number,
+  totalPhrases: number,
+  baseMotif: Motif,
+): Phrase {
+  const naturalProg = composer.buildProgression(scaleType as any);
+  // Defer to the composer's cadence judgment. Composers already know to
+  // close on peak's last phrase and lean to V on intro/build endings —
+  // overriding every section's last phrase to 'closed' was robotic and
+  // killed the natural V→i drop that trance/disco rely on at peak.
   const cadence = composer.cadenceFor(sectionType, phraseIdx, totalPhrases);
+  const tonicQ = resolveTonicQuality(composer, naturalProg, scaleType);
+  const prog = enforceCadence(naturalProg, cadence, tonicQ, scaleType);
+
+  const bars = 4;
+  const motifSlots = composer.motifSlots(bars);
+  // Phrase-level motif development from the section's base motif.
+  const variant = pickVariant(phraseIdx, totalPhrases);
+  const motif = developMotif(baseMotif, variant);
   const pulse = composer.buildPulse?.(sectionType, phraseIdx, totalPhrases) ?? null;
   return {
     bars,
@@ -63,11 +146,13 @@ function buildPhrase(composer: MoodComposer, scaleType: string, sectionType: Sec
 function buildSection(composer: MoodComposer, scaleType: string, type: SectionType): Section {
   const shape = composer.sectionShape(type);
   const phrasesPerSection = Math.max(1, Math.floor(shape.bars / 4));
+  // ONE base motif per section — phrases derive from it via developMotif().
+  const baseMotif = composer.buildMotif(scaleType as any);
   const phrases: Phrase[] = [];
   for (let i = 0; i < phrasesPerSection; i++) {
-    phrases.push(buildPhrase(composer, scaleType, type, i, phrasesPerSection));
+    phrases.push(buildPhrase(composer, scaleType, type, i, phrasesPerSection, baseMotif));
   }
-  return { type, shape, phrases };
+  return { type, shape, phrases, baseMotif };
 }
 
 function buildPiece(composer: MoodComposer): Piece {
@@ -86,38 +171,94 @@ function buildPiece(composer: MoodComposer): Piece {
   };
 }
 
+/** Snapshot of the engine's current playback position — useful for UI. */
+export interface EngineSnapshot {
+  mood: string;
+  key: { root: string; scaleType: string };
+  tempo: number;
+  sectionType: SectionType;
+  sectionIndex: number;
+  phraseIndex: number;
+  phrasesInSection: number;
+  /** Currently sounding chord — degree+quality at the current bar */
+  currentChordDegree: number;
+  currentChordQuality: ChordQuality;
+  cadence: 'open' | 'half' | 'closed';
+  intensity: number;
+}
+
 export class Engine2 {
   private composer: MoodComposer;
   private piece: Piece;
   private cachedPattern: string | null = null;
   /** Fractional bars elapsed since the current phrase began */
   private phraseBarsElapsed = 0;
+  /**
+   * Mood's arp motif if it supplies one. Picked once per piece (not per
+   * phrase) so the arp character is consistent across the whole piece.
+   */
+  private arpMotif: Motif | undefined;
 
   constructor(mood: Mood) {
     const factory = COMPOSERS[mood];
     if (!factory) throw new Error(`engine2 has no composer for mood: ${mood}`);
     this.composer = factory();
     this.piece = buildPiece(this.composer);
+    this.arpMotif = this.composer.buildArp?.(this.piece.key.scaleType as any);
   }
 
-  /** Current piece state (for debugging / UI readout) */
   getPiece(): Piece {
     return this.piece;
   }
 
-  /** Tempo in BPM — the controller uses this to set Strudel's cps */
   getTempo(): number {
     return this.piece.tempo;
   }
 
-  /** Current key root + scale type */
   getKey(): { root: string; scaleType: string } {
     return { root: this.piece.key.root, scaleType: this.piece.key.scaleType };
   }
 
-  /** Current section type — for UI highlighting */
   getSectionType(): SectionType {
     return this.piece.sections[this.piece.currentSectionIdx].type;
+  }
+
+  /** Mood name, useful for UI theming */
+  getMood(): string {
+    return this.piece.moodName;
+  }
+
+  /** Position within the current phrase, in bars (0 → bars). */
+  getPhrasePosition(): number {
+    return this.phraseBarsElapsed;
+  }
+
+  /**
+   * Take a snapshot of the engine's current playback state — what the UI
+   * needs to display now-playing info, drive the visualizer, etc.
+   */
+  snapshot(): EngineSnapshot {
+    const section = this.piece.sections[this.piece.currentSectionIdx];
+    const phrase = section.phrases[this.piece.currentPhraseIdx];
+    // Find the currently sounding chord based on phrase progress
+    const currentBar = Math.floor(this.phraseBarsElapsed);
+    const chordIdx = Math.min(
+      Math.floor(currentBar / phrase.barsPerChord),
+      phrase.chordDegrees.length - 1,
+    );
+    return {
+      mood: this.piece.moodName,
+      key: { root: this.piece.key.root, scaleType: this.piece.key.scaleType },
+      tempo: this.piece.tempo,
+      sectionType: section.type,
+      sectionIndex: this.piece.currentSectionIdx,
+      phraseIndex: this.piece.currentPhraseIdx,
+      phrasesInSection: section.phrases.length,
+      currentChordDegree: phrase.chordDegrees[chordIdx],
+      currentChordQuality: phrase.chordQualities[chordIdx],
+      cadence: phrase.cadence,
+      intensity: section.shape.intensity,
+    };
   }
 
   /**
@@ -128,7 +269,6 @@ export class Engine2 {
     if (this.cachedPattern !== null) return this.cachedPattern;
     const section = this.piece.sections[this.piece.currentSectionIdx];
     const phrase = section.phrases[this.piece.currentPhraseIdx];
-    // Only include roles the current section has active
     const fullVoicing = this.piece.voicing;
     const activeVoicing: typeof fullVoicing = {};
     for (const [role, inst] of Object.entries(fullVoicing) as [keyof typeof fullVoicing, any][]) {
@@ -136,17 +276,27 @@ export class Engine2 {
         activeVoicing[role] = inst;
       }
     }
-    this.cachedPattern = renderPhrase(phrase, this.piece.key.root, this.piece.key.scaleType as any, activeVoicing);
+    const isLastPhraseInSection = this.piece.currentPhraseIdx === section.phrases.length - 1;
+    this.cachedPattern = renderPhrase(
+      phrase,
+      this.piece.key.root,
+      this.piece.key.scaleType as any,
+      activeVoicing,
+      {
+        sectionType: section.type,
+        sectionIntensity: section.shape.intensity,
+        phraseIdx: this.piece.currentPhraseIdx,
+        phrasesInSection: section.phrases.length,
+        isLastPhraseInSection,
+        arpMotif: this.arpMotif,
+      },
+    );
     return this.cachedPattern;
   }
 
   /**
-   * Advance the piece by `dtSeconds` of elapsed wall-clock time. Internally
-   * converts to bars using the piece's tempo, and advances the current phrase /
-   * section when a full phrase has played. Returns true if the phrase changed
-   * (so the caller knows to re-evaluate Strudel with the new pattern).
-   *
-   * Loops to handle large dt values that span multiple phrase boundaries.
+   * Advance the piece by `dtSeconds` of elapsed wall-clock time. Returns
+   * true if the phrase changed (the runtime should re-evaluate Strudel).
    */
   advance(dtSeconds: number): boolean {
     const barDurationSec = (60 / this.piece.tempo) * 4;
@@ -177,9 +327,38 @@ export class Engine2 {
     return crossed;
   }
 
+  /** Skip to the start of the next phrase (UI shortcut). */
+  skipPhrase(): void {
+    const section = this.piece.sections[this.piece.currentSectionIdx];
+    this.phraseBarsElapsed = 0;
+    this.piece.currentPhraseIdx++;
+    if (this.piece.currentPhraseIdx >= section.phrases.length) {
+      this.piece.currentPhraseIdx = 0;
+      this.piece.currentSectionIdx = (this.piece.currentSectionIdx + 1) % this.piece.sections.length;
+      if (this.piece.currentSectionIdx === 0) {
+        const buildIdx = this.piece.sections.findIndex(s => s.type === 'build');
+        this.piece.currentSectionIdx = buildIdx >= 0 ? buildIdx : 0;
+      }
+    }
+    this.cachedPattern = null;
+  }
+
+  /** Skip to the next section's first phrase (UI shortcut). */
+  skipSection(): void {
+    this.phraseBarsElapsed = 0;
+    this.piece.currentPhraseIdx = 0;
+    this.piece.currentSectionIdx++;
+    if (this.piece.currentSectionIdx >= this.piece.sections.length) {
+      const buildIdx = this.piece.sections.findIndex(s => s.type === 'build');
+      this.piece.currentSectionIdx = buildIdx >= 0 ? buildIdx : 1;
+    }
+    this.cachedPattern = null;
+  }
+
   /** Replace the piece with a fresh one — used when the user switches moods or restarts */
   resetPiece(): void {
     this.piece = buildPiece(this.composer);
+    this.arpMotif = this.composer.buildArp?.(this.piece.key.scaleType as any);
     this.cachedPattern = null;
     this.phraseBarsElapsed = 0;
   }

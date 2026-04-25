@@ -7,7 +7,7 @@
  * shimmering poly pad, glass color.
  */
 
-import type { NoteName, ScaleType } from '../types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
@@ -175,11 +175,22 @@ export class XtalComposer implements MoodComposer {
 
   buildPulse(sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): PulsePattern | null {
     if (sectionType === 'intro' || sectionType === 'breakdown') return null;
-    // Gentle breakbeat — kick on 1 and 3, light snare on 2, hats on all eighths
     return {
-      kick:  'bd ~ ~ ~ bd ~ ~ ~',         // 1 and 3
-      snare: '~ ~ sd ~ ~ ~ sd ~',          // 2 and 4 (light)
-      hat:   'hh hh hh hh hh hh hh hh',    // eighth-note hats — the xtal shimmer
+      baseline: {
+        kick:  'bd ~ ~ ~ bd ~ ~ ~',
+        snare: '~ ~ sd ~ ~ ~ sd ~',
+        hat:   'hh hh hh hh hh hh hh hh',
+      },
+      // Gentle breakbeat fill — extra snare drag, no break in shimmer
+      fill: {
+        kick:  'bd ~ ~ bd ~ ~ ~ ~',
+        snare: '~ ~ sd sd ~ ~ sd sd',
+        hat:   'hh hh hh hh hh hh hh hh',
+      },
     };
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'maj7';
   }
 }

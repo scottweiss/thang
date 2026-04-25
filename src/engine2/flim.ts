@@ -6,7 +6,7 @@
  * 66-80 BPM. Major and lydian keys only. Delicate stepwise motifs.
  */
 
-import type { NoteName, ScaleType } from '../types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
@@ -137,5 +137,9 @@ export class FlimComposer implements MoodComposer {
     if (sectionType === 'peak' && isLast) return 'closed';
     if (isLast) return 'half';
     return 'open';
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'add9';
   }
 }

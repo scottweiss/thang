@@ -6,7 +6,7 @@
  * halftime kick-on-1/snare-on-3 pocket.
  */
 
-import type { NoteName, ScaleType } from '../types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
@@ -167,11 +167,24 @@ export class DowntempoComposer implements MoodComposer {
 
   buildPulse(sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): PulsePattern | null {
     if (sectionType === 'intro' || sectionType === 'breakdown') return null;
-    // Halftime: kick on 1, snare on 3 (instead of 2/4). Sparse hats on quarters.
+    // Halftime: kick on 1, snare on 3, sparse quarter-hats.
     return {
-      kick:  'bd ~ ~ ~ ~ ~ ~ ~',       // kick on beat 1 only (bar = 8 eighth steps)
-      snare: '~ ~ ~ ~ sd ~ ~ ~',       // snare on beat 3 (halftime feel)
-      hat:   'hh ~ hh ~ hh ~ hh ~',    // quarter-note hats, soft
+      baseline: {
+        kick:  'bd ~ ~ ~ ~ ~ ~ ~',
+        snare: '~ ~ ~ ~ sd ~ ~ ~',
+        hat:   'hh ~ hh ~ hh ~ hh ~',
+      },
+      // Downtempo halftime fill — kick stays on 1, snare echoes back
+      // around beat 4. Hats steady so the smoky pocket isn't broken.
+      fill: {
+        kick:  'bd ~ ~ ~ ~ ~ ~ ~',
+        snare: '~ ~ ~ ~ sd ~ sd sd',
+        hat:   'hh ~ hh ~ hh ~ hh ~',
+      },
     };
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'min7';
   }
 }

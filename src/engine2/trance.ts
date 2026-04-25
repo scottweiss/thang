@@ -6,8 +6,8 @@
  * swells between beats. 128-138 BPM.
  */
 
-import type { NoteName, ScaleType } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
 function pick<T>(arr: readonly T[]): T {
@@ -22,6 +22,10 @@ const TRANCE_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 4, 5, 3], qualities: ['min', 'maj', 'maj', 'maj'], barsPerChord: 1 },  // i-V-VI-IV
   { degrees: [5, 3, 0, 4], qualities: ['maj', 'maj', 'min', 'maj'], barsPerChord: 1 },  // VI-IV-i-V
   { degrees: [0, 3, 4, 0], qualities: ['min', 'maj', 'maj', 'min'], barsPerChord: 1 },  // i-IV-V-i
+  { degrees: [0, 6, 5, 4], qualities: ['min', 'maj', 'maj', 'maj'], barsPerChord: 1 },  // i-VII-VI-V (Andalusian-flavoured)
+  { degrees: [5, 0, 3, 4], qualities: ['maj', 'min', 'maj', 'maj'], barsPerChord: 1 },  // VI-i-IV-V
+  { degrees: [0, 3],       qualities: ['min7', 'maj7'],             barsPerChord: 2 },  // i7-iv held — meditative trance breakdown vibe
+  { degrees: [0, 5],       qualities: ['min', 'maj'],               barsPerChord: 2 },  // i-VI held — uplifting hover
 ];
 
 export class TranceComposer implements MoodComposer {
@@ -57,6 +61,7 @@ export class TranceComposer implements MoodComposer {
         room: 0.35,
         pan: 0.5,
         octaveOffset: -1,      // strings at octave 3
+        voiceLeading: 'rooted', // anthemic parallel motion — no thin inversions
       },
       lead: {
         sound: 'gm_lead_2_sawtooth',
@@ -81,6 +86,21 @@ export class TranceComposer implements MoodComposer {
         pan: 0.5,
         octaveOffset: 0,
       },
+      arp: {
+        // The iconic trance arp — short plucky synth, fast 16ths, generous
+        // delay for that cascading "rolling" character.
+        sound: 'gm_lead_4_chiff',
+        attack: 0.005,
+        decay: 0.12,
+        sustain: 0.15,
+        release: 0.15,
+        lpf: 4200,
+        gain: 0.14,
+        room: 0.20,
+        delay: 0.30,
+        pan: 0.48,
+        octaveOffset: 1,         // arp shimmers an octave above the lead
+      } satisfies Instrument,
       pulse: {
         kick: {
           sound: 'bd',
@@ -140,18 +160,30 @@ export class TranceComposer implements MoodComposer {
     return { pitches: [...pitches], rhythm, length };
   }
 
+  buildArp(_scaleType: ScaleType): Motif {
+    // The cascading trance arp — 16 sixteenths cycling through chord tones.
+    // 0-1-2-3 (root-3rd-5th-7th) repeating gives the rolling staircase
+    // sound that defines the genre.
+    const cycle = [0, 1, 2, 3];
+    const pitches = Array(16).fill(0).map((_, i) => cycle[i % cycle.length]);
+    return { pitches, rhythm: pitches.map(() => 0.25), length: 4 };
+  }
+
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.30 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                              intensity: 0.30 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'pulse']),            intensity: 0.55 };
+        // Arp enters in the build — that cascading "we're going somewhere" feel
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'arp', 'color', 'pulse']),              intensity: 0.55 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.95 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.95 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['chord', 'lead', 'color']),                     intensity: 0.40 };
+        // Arp persists through the breakdown — the moment the lead and arp
+        // lock together over filtered drums is the genre's signature.
+        return { bars: 8,  activeRoles: new Set(['chord', 'lead', 'arp', 'color']),                       intensity: 0.40 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.75 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.75 };
     }
   }
 
@@ -168,18 +200,29 @@ export class TranceComposer implements MoodComposer {
   }
 
   buildPulse(sectionType: SectionType, phraseIdx: number, _totalPhrases: number): PulsePattern | null {
-    // Intro and breakdown have no pulse (returns null → renderer skips)
     if (sectionType === 'intro' || sectionType === 'breakdown') return null;
-
-    // Four-on-the-floor: kick on every beat, snare on 2 & 4, hats on offbeats.
-    // These strings are 1-bar Strudel step patterns at 4-beat resolution.
-    // Peak's first phrase gets a crash — the anthemic "lift" moment.
+    // Four-on-the-floor; first phrase of peak gets a crash anthem-lift.
     const crashThisPhrase = sectionType === 'peak' && phraseIdx === 0;
     return {
-      kick:  'bd bd bd bd',
-      snare: '~ sd ~ sd',
-      hat:   '~ hh ~ hh ~ hh ~ hh',
-      ...(crashThisPhrase ? { perc: 'cr ~ ~ ~ ~ ~ ~ ~' } : {}),  // crash on bar-1 downbeat
+      baseline: {
+        kick:  'bd bd bd bd',
+        snare: '~ sd ~ sd',
+        hat:   '~ hh ~ hh ~ hh ~ hh',
+        ...(crashThisPhrase ? { perc: 'cr ~ ~ ~ ~ ~ ~ ~' } : {}),
+      },
+      // Trance fill: keep four-on-floor kick driving, snare 16th roll on
+      // beat 4, crash on bar 1 of the next section. No silenced hats —
+      // dropping them mid-section made the fill feel like a stop button.
+      fill: {
+        kick:  'bd bd bd bd',
+        snare: '~ sd ~ sd sd sd sd sd',
+        hat:   '~ hh ~ hh ~ hh ~ hh',
+        perc:  'cr ~ ~ ~ ~ ~ ~ ~',
+      },
     };
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'min';
   }
 }

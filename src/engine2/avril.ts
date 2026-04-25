@@ -6,7 +6,7 @@
  * 90-110 BPM. Minor-leaning but warm. 4-note lyrical motifs mixing long/short.
  */
 
-import type { NoteName, ScaleType } from '../types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
@@ -139,5 +139,9 @@ export class AvrilComposer implements MoodComposer {
     if (sectionType === 'breakdown') return 'open';
     if (isLast) return 'half';
     return 'open';
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'min';
   }
 }

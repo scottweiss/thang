@@ -1,4 +1,7 @@
-import { GenerativeState, Mood, Section } from '../types';
+import type { Mood } from '../types';
+import type { RuntimeState } from '../engine2/runtime';
+
+type SectionType = RuntimeState['sectionType'];
 
 interface Particle {
   x: number;
@@ -24,6 +27,11 @@ const MOOD_PALETTES: Record<Mood, { bg: string; hues: number[]; saturation: numb
   blockhead: { bg: '#0a0806', hues: [20, 35, 45, 15], saturation: 30, lightness: 35 },
   flim: { bg: '#060a0a', hues: [160, 175, 190, 200], saturation: 35, lightness: 35 },
   disco: { bg: '#0c0608', hues: [320, 340, 40, 60], saturation: 55, lightness: 45 },
+  dnb: { bg: '#04080c', hues: [180, 200, 280, 340], saturation: 50, lightness: 38 },
+};
+
+const SECTION_ENERGY: Record<SectionType, number> = {
+  intro: 0.15, build: 0.4, peak: 1.0, breakdown: 0.25, groove: 0.7,
 };
 
 export class Visualizer {
@@ -31,20 +39,18 @@ export class Visualizer {
   private ctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
   private animId: number | null = null;
-  private state: GenerativeState | null = null;
+  private state: RuntimeState | null = null;
 
   // Smoothly interpolated values
   private currentHue = 220;
   private targetHue = 220;
-  private currentDensity = 0.5;
-  private currentBrightness = 0.5;
-  private currentSpaciousness = 0.8;
+  private currentIntensity = 0.5;
   private currentMood: Mood = 'downtempo';
-  private currentSection: Section = 'intro';
-  private sectionEnergy = 0; // 0-1, how intense the current section is
+  private currentSection: SectionType = 'intro';
+  private sectionEnergy = 0;
   private targetSectionEnergy = 0;
   private pulseIntensity = 0;
-  private sectionFlash = 0; // horizontal wipe on section change
+  private sectionFlash = 0;
   private time = 0;
 
   constructor(container: HTMLElement) {
@@ -62,36 +68,27 @@ export class Visualizer {
     this.canvas.height = window.innerHeight;
   }
 
-  update(state: GenerativeState): void {
-    const prevMood = this.state?.mood;
+  update(state: RuntimeState): void {
+    const prevMood = this.state?.mood as Mood | undefined;
     this.state = state;
 
-    this.currentDensity += (state.params.density - this.currentDensity) * 0.1;
-    this.currentBrightness += (state.params.brightness - this.currentBrightness) * 0.1;
-    this.currentSpaciousness += (state.params.spaciousness - this.currentSpaciousness) * 0.1;
+    this.currentIntensity += (state.intensity - this.currentIntensity) * 0.1;
 
     if (state.mood !== prevMood) {
-      this.currentMood = state.mood;
+      this.currentMood = state.mood as Mood;
     }
 
-    // Map section to visual energy level
-    const sectionEnergyMap: Record<Section, number> = {
-      intro: 0.15,
-      build: 0.4,
-      peak: 1.0,
-      breakdown: 0.25,
-      groove: 0.7,
-    };
-    this.currentSection = state.section;
-    this.targetSectionEnergy = sectionEnergyMap[state.section];
+    this.currentSection = state.sectionType;
+    this.targetSectionEnergy = SECTION_ENERGY[state.sectionType] ?? state.intensity;
 
     if (state.chordChanged) {
       this.pulseIntensity = 1;
-      const palette = MOOD_PALETTES[state.mood];
-      this.targetHue = palette.hues[state.progressionIndex % palette.hues.length];
+      const palette = MOOD_PALETTES[state.mood as Mood];
+      // Cycle hue by chord degree so each chord paints a different colour
+      const hueIdx = ((state.currentChordDegree % palette.hues.length) + palette.hues.length) % palette.hues.length;
+      this.targetHue = palette.hues[hueIdx];
     }
 
-    // Big pulse on section changes + horizontal flash
     if (state.sectionChanged) {
       this.pulseIntensity = Math.max(this.pulseIntensity, 1.5);
       this.sectionFlash = 1;
@@ -153,7 +150,6 @@ export class Visualizer {
       this.drawParticle(ctx, p, palette);
     }
 
-    // Draw connection lines between nearby particles (ambient/downtempo only)
     if ((this.currentMood === 'ambient' || this.currentMood === 'downtempo' || this.currentMood === 'avril' || this.currentMood === 'xtal' || this.currentMood === 'blockhead' || this.currentMood === 'flim') && this.particles.length > 2) {
       const connectDist = 80 + this.sectionEnergy * 60;
       ctx.strokeStyle = `hsla(${this.currentHue}, ${palette.saturation}%, ${palette.lightness + 10}%, 0.06)`;
@@ -178,7 +174,6 @@ export class Visualizer {
       }
     }
 
-    // Draw central glow on chord pulse
     if (this.pulseIntensity > 0.05) {
       const glowSize = 0.3 + this.sectionEnergy * 0.2;
       const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * glowSize);
@@ -188,7 +183,6 @@ export class Visualizer {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Subtle ambient background glow that breathes with section energy
     if (this.sectionEnergy > 0.3) {
       const breathe = Math.sin(this.time * 0.3) * 0.5 + 0.5;
       const glowAlpha = (this.sectionEnergy - 0.3) * 0.04 * breathe;
@@ -199,7 +193,6 @@ export class Visualizer {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Section transition flash — horizontal wipe of light
     if (this.sectionFlash > 0.05) {
       const flashProgress = 1 - this.sectionFlash;
       const flashX = flashProgress * w * 1.4 - w * 0.2;
@@ -212,7 +205,6 @@ export class Visualizer {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Edge vignette — darkens corners, intensifies during peak
     const vignetteAlpha = 0.15 + this.sectionEnergy * 0.1;
     const vignette = ctx.createRadialGradient(w / 2, h / 2, w * 0.25, w / 2, h / 2, w * 0.75);
     vignette.addColorStop(0, 'transparent');
@@ -220,7 +212,6 @@ export class Visualizer {
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, w, h);
 
-    // Cap particle count — higher during peak sections
     const maxParticles = 300 + Math.floor(this.sectionEnergy * 300);
     if (this.particles.length > maxParticles) {
       this.particles.splice(0, this.particles.length - maxParticles);
@@ -240,14 +231,16 @@ export class Visualizer {
       blockhead: 1.0,
       flim: 0.3,
       disco: 2.0,
+      dnb: 2.2,
     }[this.currentMood];
-    // Section energy modulates spawn rate — intro is sparse, peak floods particles
     const sectionMult = 0.4 + this.sectionEnergy * 0.8;
-    return Math.ceil(base * (0.5 + this.currentDensity) * sectionMult + this.pulseIntensity * 3);
+    return Math.ceil(base * (0.5 + this.currentIntensity) * sectionMult + this.pulseIntensity * 3);
   }
 
   private createParticle(w: number, h: number, palette: typeof MOOD_PALETTES[Mood]): Particle {
-    const spread = this.currentSpaciousness;
+    // Use intensity as a stand-in for the old "spaciousness" — peaks pull
+    // particles closer to the centre, intros let them drift wider.
+    const spread = 1 - this.currentIntensity * 0.5;
     const cx = w / 2;
     const cy = h / 2;
 
@@ -255,7 +248,6 @@ export class Visualizer {
 
     switch (this.currentMood) {
       case 'ambient': {
-        // Slow drifting from edges
         const angle = Math.random() * Math.PI * 2;
         const dist = w * 0.3 + Math.random() * w * 0.3 * spread;
         x = cx + Math.cos(angle) * dist;
@@ -267,7 +259,6 @@ export class Visualizer {
         break;
       }
       case 'downtempo': {
-        // Rise from bottom
         x = Math.random() * w;
         y = h + 10;
         vx = (Math.random() - 0.5) * 0.8;
@@ -277,7 +268,6 @@ export class Visualizer {
         break;
       }
       case 'lofi': {
-        // Floating grain/dust — random positions
         x = Math.random() * w;
         y = Math.random() * h;
         vx = (Math.random() - 0.5) * 0.4;
@@ -287,7 +277,6 @@ export class Visualizer {
         break;
       }
       case 'trance': {
-        // Burst from center
         const angle = Math.random() * Math.PI * 2;
         const speed = 1 + Math.random() * 3;
         x = cx + (Math.random() - 0.5) * 60;
@@ -299,7 +288,6 @@ export class Visualizer {
         break;
       }
       case 'avril': {
-        // Very slow dust motes drifting gently downward in warm light
         x = Math.random() * w;
         y = Math.random() * h * 0.3;
         vx = (Math.random() - 0.5) * 0.15;
@@ -309,7 +297,6 @@ export class Visualizer {
         break;
       }
       case 'xtal': {
-        // Slow wide orbital drift — like ambient but wider, deeper blue
         const angle = Math.random() * Math.PI * 2;
         const dist = w * 0.2 + Math.random() * w * 0.4 * spread;
         x = cx + Math.cos(angle) * dist;
@@ -321,7 +308,6 @@ export class Visualizer {
         break;
       }
       case 'syro': {
-        // Fast chaotic bursts from random points
         const spawnX = Math.random() * w;
         const spawnY = Math.random() * h;
         const angle = Math.random() * Math.PI * 2;
@@ -335,7 +321,6 @@ export class Visualizer {
         break;
       }
       case 'blockhead': {
-        // Slow rising like downtempo but denser, warm colors
         x = Math.random() * w;
         y = h + 10;
         vx = (Math.random() - 0.5) * 0.6;
@@ -345,7 +330,6 @@ export class Visualizer {
         break;
       }
       case 'flim': {
-        // Gentle floating dust — like avril but cooler tones, small particles
         x = Math.random() * w;
         y = Math.random() * h * 0.4;
         vx = (Math.random() - 0.5) * 0.12;
@@ -355,8 +339,7 @@ export class Visualizer {
         break;
       }
       case 'disco': {
-        // Rising bursts from bottom — like a dance floor, energetic upward motion
-        const angle = (Math.random() - 0.5) * Math.PI * 0.6 - Math.PI / 2; // upward bias
+        const angle = (Math.random() - 0.5) * Math.PI * 0.6 - Math.PI / 2;
         const speed = 1.5 + Math.random() * 2.5;
         x = Math.random() * w;
         y = h * 0.7 + Math.random() * h * 0.3;
@@ -367,7 +350,6 @@ export class Visualizer {
         break;
       }
       case 'plantasia': {
-        // Slow tendrils drifting upward from the bottom — plants reaching for light
         x = Math.random() * w;
         y = h + 10;
         vx = (Math.random() - 0.5) * 0.2;
@@ -376,9 +358,20 @@ export class Visualizer {
         maxLife = 280 + Math.random() * 300;
         break;
       }
+      case 'dnb': {
+        // Streaks racing across the screen — the energy of a fast break.
+        const fromLeft = Math.random() < 0.5;
+        x = fromLeft ? -10 : w + 10;
+        y = Math.random() * h;
+        const speed = 3 + Math.random() * 5;
+        vx = fromLeft ? speed : -speed;
+        vy = (Math.random() - 0.5) * 0.6;
+        size = 1 + Math.random() * 2.5;
+        maxLife = 50 + Math.random() * 80;
+        break;
+      }
     }
 
-    // Section energy scales particle size — peak sections get bigger, more visible particles
     size *= (0.7 + this.sectionEnergy * 0.5);
 
     const hue = palette.hues[Math.floor(Math.random() * palette.hues.length)];
@@ -389,7 +382,6 @@ export class Visualizer {
   private updateParticle(p: Particle, w: number, h: number): void {
     switch (this.currentMood) {
       case 'ambient': {
-        // Gentle orbital drift
         const dx = p.x - w / 2;
         const dy = p.y - h / 2;
         const dist = Math.sqrt(dx * dx + dy * dy) + 0.1;
@@ -400,13 +392,11 @@ export class Visualizer {
         break;
       }
       case 'downtempo': {
-        // Gentle sway
         p.vx += Math.sin(this.time * 0.5 + p.y * 0.01) * 0.02;
         p.vx *= 0.99;
         break;
       }
       case 'lofi': {
-        // Jitter
         p.vx += (Math.random() - 0.5) * 0.08;
         p.vy += (Math.random() - 0.5) * 0.06;
         p.vx *= 0.98;
@@ -414,7 +404,6 @@ export class Visualizer {
         break;
       }
       case 'trance': {
-        // Accelerate outward slightly
         const dx = p.x - w / 2;
         const dy = p.y - h / 2;
         const dist = Math.sqrt(dx * dx + dy * dy) + 0.1;
@@ -423,14 +412,12 @@ export class Visualizer {
         break;
       }
       case 'avril': {
-        // Gentle downward drift with very slight horizontal sway
         p.vx += Math.sin(this.time * 0.2 + p.x * 0.005) * 0.005;
         p.vx *= 0.995;
         p.vy *= 0.999;
         break;
       }
       case 'xtal': {
-        // Wide gentle orbital — like ambient but slower and wider radius
         const dx = p.x - w / 2;
         const dy = p.y - h / 2;
         const dist = Math.sqrt(dx * dx + dy * dy) + 0.1;
@@ -441,7 +428,6 @@ export class Visualizer {
         break;
       }
       case 'syro': {
-        // Fast, jittery, random direction changes — chaotic
         p.vx += (Math.random() - 0.5) * 0.3;
         p.vy += (Math.random() - 0.5) * 0.3;
         p.vx *= 0.96;
@@ -449,32 +435,35 @@ export class Visualizer {
         break;
       }
       case 'blockhead': {
-        // Gentle sway — like downtempo but warmer, slightly denser
         p.vx += Math.sin(this.time * 0.4 + p.y * 0.008) * 0.015;
         p.vx *= 0.99;
         break;
       }
       case 'flim': {
-        // Very gentle downward drift — like avril but subtler
         p.vx += Math.sin(this.time * 0.15 + p.x * 0.004) * 0.003;
         p.vx *= 0.997;
         p.vy *= 0.999;
         break;
       }
       case 'disco': {
-        // Upward with sway — dance floor energy
         p.vx += Math.sin(this.time * 0.8 + p.y * 0.015) * 0.04;
-        p.vy -= 0.01; // slight upward pull
+        p.vy -= 0.01;
         p.vx *= 0.98;
         p.vy *= 0.99;
         break;
       }
       case 'plantasia': {
-        // Slow upward growth with gentle lateral meander — tendrils in sunlight
         p.vx += Math.sin(this.time * 0.18 + p.y * 0.006) * 0.006;
         p.vy -= 0.002;
         p.vx *= 0.995;
         p.vy *= 0.998;
+        break;
+      }
+      case 'dnb': {
+        // Slight vertical drift; horizontal speed mostly preserved (streaks)
+        p.vy += Math.sin(this.time * 0.6 + p.x * 0.01) * 0.04;
+        p.vx *= 0.995;
+        p.vy *= 0.97;
         break;
       }
     }
@@ -485,13 +474,12 @@ export class Visualizer {
   }
 
   private drawParticle(ctx: CanvasRenderingContext2D, p: Particle, palette: typeof MOOD_PALETTES[Mood]): void {
-    const brightness = palette.lightness + this.currentBrightness * 20;
-    const alpha = p.alpha * (0.3 + this.currentBrightness * 0.4);
+    const brightness = palette.lightness + this.currentIntensity * 20;
+    const alpha = p.alpha * (0.3 + this.currentIntensity * 0.4);
 
     ctx.beginPath();
 
     if ((this.currentMood === 'trance' || this.currentMood === 'syro' || this.currentMood === 'disco') && p.size > 2) {
-      // Diamond shape for trance
       ctx.moveTo(p.x, p.y - p.size);
       ctx.lineTo(p.x + p.size * 0.6, p.y);
       ctx.lineTo(p.x, p.y + p.size);
@@ -504,7 +492,6 @@ export class Visualizer {
     ctx.fillStyle = `hsla(${p.hue}, ${palette.saturation}%, ${brightness}%, ${alpha})`;
     ctx.fill();
 
-    // Glow effect for larger particles
     if (p.size > 3 && this.currentMood !== 'lofi') {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size * 2.5, 0, Math.PI * 2);

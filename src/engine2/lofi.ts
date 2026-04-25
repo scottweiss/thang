@@ -7,8 +7,8 @@
  * 75-92 BPM. Major keys predominate; relative minor for wistful pieces.
  */
 
-import type { NoteName, ScaleType } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
 function pick<T>(arr: readonly T[]): T {
@@ -102,6 +102,22 @@ export class LofiComposer implements MoodComposer {
         pan: 0.45,
         octaveOffset: 1,
       },
+      arp: {
+        // A second Rhodes voice running gentle 8ths — fills space between the
+        // sparse jazz-guitar lead statements without crowding the pocket.
+        // Slightly wetter and quieter so it sits BEHIND the lead, not in front.
+        sound: 'gm_epiano1',
+        attack: 0.01,
+        decay: 0.4,
+        sustain: 0.2,
+        release: 0.5,
+        lpf: 2200,
+        gain: 0.09,
+        room: 0.45,
+        delay: 0.18,
+        pan: 0.42,
+        octaveOffset: 0,
+      } satisfies Instrument,
       pulse: {
         kick: {
           sound: 'bd',
@@ -152,18 +168,26 @@ export class LofiComposer implements MoodComposer {
     return { pitches: [...pitches], rhythm, length: pitches.length * 0.5 };
   }
 
+  buildArp(_scaleType: ScaleType): Motif {
+    // 8 eighth-note Rhodes noodle — 1-3-5-3 cycling. Soft-spoken motion
+    // underneath the sparse jazz-guitar lead.
+    const cycle = [0, 1, 2, 1];
+    const pitches = Array(8).fill(0).map((_, i) => cycle[i % cycle.length]);
+    return { pitches, rhythm: pitches.map(() => 0.5), length: 4 };
+  }
+
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.35 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                              intensity: 0.35 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'pulse']),            intensity: 0.55 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'arp', 'color', 'pulse']),              intensity: 0.55 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.70 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.70 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.40 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                              intensity: 0.40 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.60 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.60 };
     }
   }
 
@@ -183,12 +207,24 @@ export class LofiComposer implements MoodComposer {
 
   buildPulse(sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): PulsePattern | null {
     if (sectionType === 'intro' || sectionType === 'breakdown') return null;
-    // Hip-hop pocket: kick on 1 and the "and" of 2 or on 3; snare on 2 and 4;
-    // hat steady eighths. Slightly loose feel comes from the laid-back tempo.
+    // Hip-hop pocket: kick on 1 and 3, snare on 2 and 4, sparse quarter hats.
     return {
-      kick:  'bd ~ ~ ~ bd ~ ~ ~',      // kick on 1 and 3 (8-step pattern = 1 bar of eighths)
-      snare: '~ ~ sd ~ ~ ~ sd ~',      // snare on 2 and 4
-      hat:   'hh ~ hh ~ hh ~ hh ~',    // hats on each quarter (sparser than trance)
+      baseline: {
+        kick:  'bd ~ ~ ~ bd ~ ~ ~',
+        snare: '~ ~ sd ~ ~ ~ sd ~',
+        hat:   'hh ~ hh ~ hh ~ hh ~',
+      },
+      // Fill: keep kick on 1 & 3 (preserve the pocket), add snare drag at
+      // the end of the bar — feels like a hand-played fill, not a stop.
+      fill: {
+        kick:  'bd ~ ~ ~ bd ~ ~ ~',
+        snare: '~ ~ sd ~ ~ sd sd sd',
+        hat:   'hh hh hh hh hh hh hh hh',
+      },
     };
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'maj7';
   }
 }

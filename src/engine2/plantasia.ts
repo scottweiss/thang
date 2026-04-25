@@ -7,8 +7,8 @@
  * harmony with celesta sprinkles.
  */
 
-import type { NoteName, ScaleType } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType } from './types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
 function pick<T>(arr: readonly T[]): T {
@@ -87,8 +87,29 @@ export class PlantasiaComposer implements MoodComposer {
         pan: 0.45,
         octaveOffset: 1,       // marimba pings an octave above (octave 5)
       },
+      arp: {
+        // Mort Garson's Moog arpeggiator — soft, warm, hovering over the chord bed.
+        sound: 'gm_lead_3_calliope',
+        attack: 0.04,
+        decay: 0.2,
+        sustain: 0.5,
+        release: 0.3,
+        lpf: 2600,
+        gain: 0.10,
+        room: 0.35,
+        pan: 0.48,
+        octaveOffset: 1,        // arp sparkles an octave above the lead
+      } satisfies Instrument,
       // no pulse role — Plantasia has no drums
     };
+  }
+
+  buildArp(_scaleType: ScaleType): Motif {
+    // Gentle 8th-note Alberti-style: root-fifth-third-fifth cycling.
+    // 8 eighth notes per bar fits Plantasia's unhurried 92-98 BPM.
+    const cycle = [0, 2, 1, 2];
+    const pitches = Array(8).fill(0).map((_, i) => cycle[i % cycle.length]);
+    return { pitches, rhythm: pitches.map(() => 0.5), length: 4 };
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
@@ -121,15 +142,15 @@ export class PlantasiaComposer implements MoodComposer {
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                 intensity: 0.35 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                          intensity: 0.35 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'lead', 'color']),         intensity: 0.55 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'arp', 'color']),                   intensity: 0.55 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color']),         intensity: 0.75 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color']),           intensity: 0.75 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'color']),                          intensity: 0.30 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'color']),                                   intensity: 0.30 };
       case 'groove':
-        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'lead', 'color']),         intensity: 0.60 };
+        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color']),           intensity: 0.60 };
     }
   }
 
@@ -152,5 +173,9 @@ export class PlantasiaComposer implements MoodComposer {
     if (sectionType === 'breakdown') return 'open';
     if (isLast) return 'half';
     return 'open';
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'maj';
   }
 }

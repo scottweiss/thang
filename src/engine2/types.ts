@@ -10,14 +10,19 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 
 /**
- * A voicing role. Five roles cover most music:
+ * A voicing role. Seven roles cover the polyphonic palette:
  *   bass   — low register, slow-moving, harmonic foundation
- *   chord  — midrange, sustained, harmonic filler
- *   lead   — melodic voice that carries the tune
- *   pulse  — drums / rhythmic percussion (optional)
- *   color  — ornaments, ambient texture, sparse high notes
+ *   chord  — midrange comping, often rhythmically articulated
+ *   pad    — sustained atmospheric layer, distinct from rhythmic chord
+ *            (active alongside chord in moods that want a wash underneath
+ *            stab voicings, e.g. strings under disco brass)
+ *   lead   — melodic voice that carries the tune (motif statements)
+ *   arp    — continuous chord-tone arpeggio, complements lead's gestures
+ *            with non-stop motion (the trance/synth-disco arp staple)
+ *   color  — ornaments, sparkle, sparse high-register sprinkle
+ *   pulse  — drums / rhythmic percussion
  */
-export type Role = 'bass' | 'chord' | 'lead' | 'pulse' | 'color';
+export type Role = 'bass' | 'chord' | 'pad' | 'lead' | 'arp' | 'color' | 'pulse';
 
 export interface Instrument {
   /** Strudel sound name (soundfont id, 'sine'/'triangle'/etc, or synth preset) */
@@ -42,6 +47,16 @@ export interface Instrument {
   pan?: number;
   /** Octave offset — added to the base octave the performer picks for this role */
   octaveOffset?: number;
+  /**
+   * Voice-leading style for chord rendering. Most pads (Rhodes, halo,
+   * polysynth) sound natural with `'free'` voice leading — inversions are
+   * chosen to minimise semitone movement, which gives sustained voicings
+   * elegance and connection. Stab-style instruments (brass, strings,
+   * sawtooth pads) lose their punch when inverted; for those, set
+   * `'rooted'` — the chord stays in root position and only register
+   * (octave) is smoothed across changes. Defaults to `'free'`.
+   */
+  voiceLeading?: 'free' | 'rooted';
 }
 
 /**
@@ -56,23 +71,35 @@ export interface PulseVoicing {
 }
 
 /**
- * A drum pattern for one phrase. Each voice is a step string using Strudel
- * syntax — sample name at a step plays the hit, `~` is rest, `*N` multiplies.
- * One string covers one bar; patterns loop across the phrase.
- * Example kick for four-on-the-floor: `"bd bd bd bd"` (1 kick per quarter).
+ * A bundle of step-pattern strings, one per drum voice. Each string covers
+ * one bar of Strudel-syntax steps (sample name = hit, `~` = rest, `*N` =
+ * multiply). Example kick for four-on-the-floor: `"bd bd bd bd"`.
  */
-export interface PulsePattern {
+export interface PulseStrings {
   kick?: string;
   snare?: string;
   hat?: string;
   perc?: string;
 }
 
+/**
+ * Drum pattern for a phrase. `baseline` is the bar-string each voice plays
+ * across the phrase; `fill` is an optional 1-bar substitution played on the
+ * very last bar of the section's final phrase, giving every section an
+ * audible landing.
+ */
+export interface PulsePattern {
+  baseline: PulseStrings;
+  fill?: PulseStrings;
+}
+
 /** Which roles are active, and what instrument(s) play each */
 export interface Voicing {
   bass?: Instrument;
   chord?: Instrument;
+  pad?: Instrument;
   lead?: Instrument;
+  arp?: Instrument;
   color?: Instrument;
   pulse?: PulseVoicing;
 }
@@ -132,6 +159,11 @@ export interface Section {
   type: SectionType;
   shape: SectionShape;
   phrases: Phrase[];
+  /**
+   * The base motif for this entire section. Phrases derive their motif
+   * via developMotif() from this base — no random re-roll per phrase.
+   */
+  baseMotif: Motif;
 }
 
 export interface Piece {

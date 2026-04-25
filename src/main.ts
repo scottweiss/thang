@@ -1,36 +1,34 @@
 import { initStrudel } from './strudel/bridge';
-import { GenerativeController } from './engine/generative-controller';
+import { Engine2Runtime } from './engine2/runtime';
 import { setupUI } from './ui/controls';
 import { Visualizer } from './ui/visualizer';
-import { Dashboard } from './ui/dashboard';
 
 const app = document.getElementById('app')!;
-const controller = new GenerativeController();
+const runtime = new Engine2Runtime();
 const visualizer = new Visualizer(document.body);
-const dashboard = new Dashboard(controller);
 
 const { updateState } = setupUI(app, {
   onPlay: async () => {
     await initStrudel();
-    await controller.start();
+    await runtime.start('downtempo');
     visualizer.start();
   },
   onStop: () => {
-    controller.stop();
+    runtime.stop();
     visualizer.stop();
   },
   onMoodChange: (mood) => {
-    controller.setMood(mood);
+    void runtime.setMood(mood);
   },
-  onDensity: (v) => controller.setDensity(v),
-  onBrightness: (v) => controller.setBrightness(v),
-  onSpaciousness: (v) => controller.setSpaciousness(v),
-  onForceChord: () => controller.forceNextChord(),
-  onForceSection: () => controller.forceNextSection(),
+  onSkipPhrase: () => {
+    void runtime.skipPhrase();
+  },
+  onSkipSection: () => {
+    void runtime.skipSection();
+  },
 });
 
-controller.setStateChangeCallback((state) => {
+runtime.onState((state) => {
   updateState(state);
   visualizer.update(state);
-  dashboard.updateState(state);
 });

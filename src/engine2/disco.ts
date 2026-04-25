@@ -7,8 +7,8 @@
  * density on the off-beats. Strings swell at peaks.
  */
 
-import type { NoteName, ScaleType } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
 function pick<T>(arr: readonly T[]): T {
@@ -26,6 +26,12 @@ const DISCO_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 5, 3, 4], qualities: ['maj',  'min7', 'maj',  'dom7'], barsPerChord: 1 },
   // ii-V-I-IV jazz insert (funk + jazz crossover)
   { degrees: [1, 4, 0, 3], qualities: ['min7', 'dom7', 'maj7', 'dom7'], barsPerChord: 1 },
+  // I-V-vi-IV anthem — the "Don't Stop 'Til You Get Enough" feel
+  { degrees: [0, 4, 5, 3], qualities: ['maj7', 'dom7', 'min7', 'maj7'], barsPerChord: 1 },
+  // I-iii-vi-V — slick changes, very Earth Wind & Fire
+  { degrees: [0, 2, 5, 4], qualities: ['maj7', 'min7', 'min7', 'dom7'], barsPerChord: 1 },
+  // Im9-bIII7 vamp — Bee Gees / Gibb-brothers minor disco
+  { degrees: [0, 2],       qualities: ['min9', 'maj7'],                 barsPerChord: 2 },
 ];
 
 export class DiscoComposer implements MoodComposer {
@@ -63,6 +69,7 @@ export class DiscoComposer implements MoodComposer {
         room: 0.2,
         pan: 0.5,
         octaveOffset: -1,
+        voiceLeading: 'rooted', // brass stabs need root-position punch, no inversions
       },
       lead: {
         sound: 'gm_clavinet',
@@ -87,6 +94,35 @@ export class DiscoComposer implements MoodComposer {
         pan: 0.5,
         octaveOffset: 0,
       },
+      pad: {
+        // Sustained string section UNDER the brass stabs — period-correct
+        // 70s disco arrangement (think Donna Summer, Chic). Voicing rooted
+        // so the pad doesn't fight the brass for inversion territory.
+        sound: 'gm_string_ensemble_2',
+        attack: 0.6,
+        release: 2.0,
+        lpf: 2400,
+        gain: 0.10,
+        room: 0.45,
+        pan: 0.48,
+        octaveOffset: -1,
+        voiceLeading: 'rooted',
+      } satisfies Instrument,
+      arp: {
+        // Synth-disco era arpeggiator (Donna Summer "I Feel Love" lineage):
+        // bright plucky synth running 16ths, heavy delay for cascade.
+        sound: 'gm_lead_5_charang',
+        attack: 0.005,
+        decay: 0.1,
+        sustain: 0.2,
+        release: 0.12,
+        lpf: 4000,
+        gain: 0.13,
+        room: 0.20,
+        delay: 0.25,
+        pan: 0.55,
+        octaveOffset: 1,
+      } satisfies Instrument,
       pulse: {
         kick: {
           sound: 'bd',
@@ -146,18 +182,27 @@ export class DiscoComposer implements MoodComposer {
     return { pitches: [...pitches], rhythm, length: pitches.length * 0.5 };
   }
 
+  buildArp(_scaleType: ScaleType): Motif {
+    // 16-step Alberti-flavoured pattern — 0-2-1-2 (root-fifth-third-fifth)
+    // gives the bouncy "I Feel Love" feel without locking into a single
+    // arpeggio shape. Auto-conforms to whichever 7th-chord is sounding.
+    const cycle = [0, 2, 1, 2];
+    const pitches = Array(16).fill(0).map((_, i) => cycle[i % cycle.length]);
+    return { pitches, rhythm: pitches.map(() => 0.25), length: 4 };
+  }
+
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 4,  activeRoles: new Set(['bass', 'pulse']),                              intensity: 0.45 };
+        return { bars: 4,  activeRoles: new Set(['bass', 'pad', 'pulse']),                                  intensity: 0.45 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pulse', 'color']),            intensity: 0.65 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pad', 'arp', 'pulse', 'color']),         intensity: 0.65 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'pulse', 'color']),    intensity: 0.95 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'arp', 'pulse', 'color']), intensity: 0.95 };
       case 'breakdown':
-        return { bars: 4,  activeRoles: new Set(['bass', 'chord', 'pulse']),                     intensity: 0.55 };
+        return { bars: 4,  activeRoles: new Set(['bass', 'pad', 'chord', 'pulse']),                         intensity: 0.55 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'pulse', 'color']),    intensity: 0.85 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'arp', 'pulse', 'color']), intensity: 0.85 };
     }
   }
 
@@ -174,20 +219,35 @@ export class DiscoComposer implements MoodComposer {
   }
 
   buildPulse(sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): PulsePattern | null {
-    // Even the intro has drums — disco rides the kick from bar 1.
-    // All sections use the same core pattern; the voicing decides presence.
     if (sectionType === 'breakdown') {
-      // Breakdown drops the kick, leaving snare + hats for tension
+      // Breakdown drops the kick — snare + hats hold tension
       return {
-        snare: '~ sd ~ sd',
-        hat:   'hh hh hh hh hh hh hh hh',
+        baseline: {
+          snare: '~ sd ~ sd',
+          hat:   'hh hh hh hh hh hh hh hh',
+        },
       };
     }
     return {
-      kick:  'bd bd bd bd',                              // four-on-the-floor
-      snare: '~ sd ~ sd',                                // backbeat
-      hat:   'hh ~ hh ~ hh ~ hh ~',                      // closed hat on beats
-      perc:  '~ oh ~ oh ~ oh ~ oh',                      // open hat on offbeats — THE disco sound
+      baseline: {
+        kick:  'bd bd bd bd',
+        snare: '~ sd ~ sd',
+        hat:   'hh ~ hh ~ hh ~ hh ~',
+        perc:  '~ oh ~ oh ~ oh ~ oh',     // open hat on offbeats — THE disco sound
+      },
+      // Disco fill: keep the four-on-floor + open hat going (those ARE
+      // disco), only intensify the snare on beat 4.
+      fill: {
+        kick:  'bd bd bd bd',
+        snare: '~ sd ~ sd sd sd sd sd',
+        hat:   'hh ~ hh ~ hh ~ hh ~',
+        perc:  '~ oh ~ oh ~ oh ~ oh',
+      },
     };
+  }
+
+  tonicQuality(): ChordQuality {
+    // Disco's home chord is a dom7 vamp; matches the I7-IV7-V7 funk identity.
+    return 'dom7';
   }
 }

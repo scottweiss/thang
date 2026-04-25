@@ -13,7 +13,7 @@
  * 118-140 BPM. Phrygian / dorian / minor modes.
  */
 
-import type { NoteName, ScaleType } from '../types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
@@ -183,27 +183,42 @@ export class SyroComposer implements MoodComposer {
   buildPulse(sectionType: SectionType, phraseIdx: number, _totalPhrases: number): PulsePattern | null {
     if (sectionType === 'intro') return null;
     if (sectionType === 'breakdown') {
-      // Breakdown strips to clap + hat skitter only
       return {
-        hat:   'hh ~ hh hh ~ hh ~ hh',
-        perc:  '~ ~ cp ~ ~ cp ~ ~',
+        baseline: {
+          hat:   'hh ~ hh hh ~ hh ~ hh',
+          perc:  '~ ~ cp ~ ~ cp ~ ~',
+        },
       };
     }
-    // Rotate between two polyrhythmic patterns across phrases to add variety
-    const patterns: PulsePattern[] = [
+    // Rotate between two polyrhythmic baselines across phrases for variety;
+    // both share the same fill so section endings are consistent.
+    const baselines = [
       {
         kick:  'bd ~ bd ~ ~ bd ~ ~',          // unusual kick placement
-        snare: '~ ~ sd ~ ~ ~ sd ~',           // 2 and 4 still anchor
-        hat:   'hh hh hh ~ hh ~ hh hh',       // polyrhythmic 3-over-4 feel
-        perc:  '~ cp ~ ~ cp ~ ~ cp',          // clap accents off-beat
+        snare: '~ ~ sd ~ ~ ~ sd ~',
+        hat:   'hh hh hh ~ hh ~ hh hh',
+        perc:  '~ cp ~ ~ cp ~ ~ cp',
       },
       {
         kick:  'bd ~ ~ bd ~ ~ bd ~',          // 3-against-8 kick
-        snare: '~ ~ sd ~ sd ~ ~ sd',          // asymmetric snare
-        hat:   'hh ~ hh hh ~ hh hh ~',        // broken hat
-        perc:  'cp ~ ~ cp ~ ~ cp ~',          // 3-against-8 clap
+        snare: '~ ~ sd ~ sd ~ ~ sd',
+        hat:   'hh ~ hh hh ~ hh hh ~',
+        perc:  'cp ~ ~ cp ~ ~ cp ~',
       },
     ];
-    return patterns[phraseIdx % patterns.length];
+    return {
+      baseline: baselines[phraseIdx % baselines.length],
+      // IDM stutter — rapid snare/clap dump
+      fill: {
+        kick:  '~ ~ bd ~ ~ bd ~ ~',
+        snare: 'sd ~ sd sd ~ sd sd sd',
+        hat:   'hh ~ hh hh ~ hh hh ~',
+        perc:  'cp ~ ~ cp ~ ~ cp ~',
+      },
+    };
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'min7';
   }
 }

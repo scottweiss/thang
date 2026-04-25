@@ -2,65 +2,33 @@
  * Performer — turns a Phrase + Voicing + Key into one self-contained Strudel
  * `stack(...)` pattern that loops as one full phrase (4 bars).
  *
- * Each role renders independently. No post-processing regex. If you want
- * something to sound different, change its Instrument in the Voicing.
+ * Adds three musicality layers on top of raw rendering:
+ *   - Voice leading: chord upper voices choose octaves & inversions to
+ *     minimise total semitone movement bar-to-bar (smoothVoicing). Lead
+ *     octaves anchor to the previous bar's last note (nearestOctave).
+ *   - Dynamics: each Instrument is run through applyDynamics() with the
+ *     section's intensity + per-phrase envelope. Gain, attack, lpf, room
+ *     all track the section arc.
+ *   - Drum fills: drums render bar-by-bar; the final bar of the section's
+ *     last phrase swaps to the mood's fill pattern. Each section now lands.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import { getScaleNotes, noteIndex, noteFromIndex } from '../theory/scales';
-import type { Phrase, Voicing, Instrument, Motif, PulseVoicing, PulsePattern } from './types';
+import type {
+  Phrase, Voicing, Instrument, Motif, PulseVoicing, PulsePattern,
+  SectionType, Role,
+} from './types';
+import { CHORD_INTERVALS } from './chord-intervals';
+import {
+  smoothVoicing, nearestOctave, pitchFromName, nameFromPitch,
+  type Pitch,
+} from './voice-leading';
+import { applyDynamics, phraseEnvelope } from './dynamics';
 
 /** Clamp to GM soundfont safe range (2-6) */
 function clampOctave(n: number): number {
   return Math.max(2, Math.min(6, n));
-}
-
-/**
- * Map a scale degree (0-based, 0 = tonic) to a concrete note name + octave,
- * given the key root and scale type and a base octave.
- *
- * Degrees above 6 wrap up an octave; degrees below 0 wrap down.
- */
-function degreeToNote(
-  degree: number,
-  scaleNotes: NoteName[],
-  baseOctave: number
-): string {
-  const len = scaleNotes.length;  // 7 for diatonic scales
-  const octShift = Math.floor(degree / len);
-  const idx = ((degree % len) + len) % len;
-  const note = scaleNotes[idx];
-  // The note may naturally sit above or below the "root" in pitch order;
-  // the octave label increments at C, so we compensate.
-  const rootIdx = noteIndex(scaleNotes[0]);
-  const noteIdx = noteIndex(note);
-  const octaveLabelBump = noteIdx < rootIdx ? 1 : 0;
-  return `${note}${clampOctave(baseOctave + octShift + octaveLabelBump)}`;
-}
-
-/** Build a triad/tetrad for a chord root and quality at a given octave */
-const CHORD_INTERVALS: Record<ChordQuality, number[]> = {
-  maj:  [0, 4, 7],
-  min:  [0, 3, 7],
-  maj7: [0, 4, 7, 11],
-  min7: [0, 3, 7, 10],
-  dom7: [0, 4, 7, 10],
-  sus2: [0, 2, 7],
-  sus4: [0, 5, 7],
-  dim:  [0, 3, 6],
-  aug:  [0, 4, 8],
-  add9: [0, 4, 7, 14],
-  min9: [0, 3, 7, 10, 14],
-};
-
-function chordVoicing(rootNote: NoteName, quality: ChordQuality, baseOctave: number): string[] {
-  const rootIdx = noteIndex(rootNote);
-  return CHORD_INTERVALS[quality].map(iv => {
-    const pitchIdx = rootIdx + iv;
-    const oct = baseOctave + Math.floor(pitchIdx / 12);
-    const name = noteFromIndex(pitchIdx);
-    return `${name}${clampOctave(oct)}`;
-  });
 }
 
 /** Decorate a note/silence pattern with instrument params. */
@@ -74,18 +42,33 @@ function decorate(pattern: string, inst: Instrument, orbit: number): string {
   if (inst.fmIndex !== undefined) parts.push(`.fm(${inst.fmIndex})`);
   if (inst.fmH     !== undefined) parts.push(`.fmh(${inst.fmH})`);
   if (inst.lpf     !== undefined) parts.push(`.lpf(${Math.round(inst.lpf)})`);
-  if (inst.room    !== undefined) parts.push(`.room(${inst.room})`);
-  if (inst.delay   !== undefined) parts.push(`.delay(${inst.delay})`);
+  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`);
+  if (inst.delay   !== undefined) parts.push(`.delay(${inst.delay.toFixed(3)})`);
   parts.push(`.gain(${inst.gain.toFixed(3)})`);
   if (inst.pan     !== undefined) parts.push(`.pan(${inst.pan})`);
   parts.push(`.orbit(${orbit})`);
   return parts.join('\n  ');
 }
 
+/**
+ * Most voices stay byte-identical across phrases within a section so
+ * Strudel's per-phrase re-eval doesn't audibly restart a steady groove.
+ * Only the lead modulates with phraseEnv (because motif development
+ * legitimately changes its string each phrase).
+ */
+const STABLE_PHRASE_ENV = 0.5;
+
 /** Render the bass: chord root per bar, whole-note feel */
-function renderBass(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, orbit: number): string {
+function renderBass(
+  phrase: Phrase,
+  scaleNotes: NoteName[],
+  inst: Instrument,
+  orbit: number,
+  intensity: number,
+  _phraseEnv: number,
+): string {
+  const dynInst = applyDynamics(inst, intensity, STABLE_PHRASE_ENV, 'bass');
   const baseOct = 4 + (inst.octaveOffset ?? 0);
-  // One note per bar; .slow(phrase.bars) stretches one cycle across all bars
   const noteNames: string[] = [];
   for (let bar = 0; bar < phrase.bars; bar++) {
     const chordIdx = Math.floor(bar / phrase.barsPerChord);
@@ -96,46 +79,75 @@ function renderBass(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, or
     const octBump = noteIdx < rootIdx ? 1 : 0;
     noteNames.push(`${rootNote}${clampOctave(baseOct + octBump)}`);
   }
-  return decorate(`note("${noteNames.join(' ')}").slow(${phrase.bars})`, inst, orbit);
+  return decorate(`note("${noteNames.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
 }
 
-/** Render the chord comping: one triad per bar */
-function renderChord(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, orbit: number): string {
+/**
+ * Render the chord comping: triad/tetrad per bar, with voice leading from
+ * one bar to the next. The first bar uses a close-position voicing centred
+ * in the chord-instrument's register window; subsequent bars choose the
+ * inversion/octave of the next chord that minimises total semitone motion
+ * from the previous voicing.
+ */
+function renderChord(
+  phrase: Phrase,
+  scaleNotes: NoteName[],
+  inst: Instrument,
+  orbit: number,
+  intensity: number,
+  _phraseEnv: number,
+  role: Role = 'chord',
+): string {
+  const dynInst = applyDynamics(inst, intensity, STABLE_PHRASE_ENV, role);
   const baseOct = 4 + (inst.octaveOffset ?? 0);
+  // 2-octave register window for upper-voice movement
+  const low: Pitch  = pitchFromName(scaleNotes[0], baseOct);
+  const high: Pitch = low + 24;
+
   const chordStrs: string[] = [];
+  let prevVoicing: Pitch[] | null = null;
   for (let bar = 0; bar < phrase.bars; bar++) {
     const chordIdx = Math.floor(bar / phrase.barsPerChord);
     const degree = phrase.chordDegrees[chordIdx % phrase.chordDegrees.length];
     const quality = phrase.chordQualities[chordIdx % phrase.chordQualities.length];
     const rootNote = scaleNotes[degree % scaleNotes.length];
-    const voicing = chordVoicing(rootNote, quality, baseOct);
-    chordStrs.push(voicing.length > 1 ? `[${voicing.join(',')}]` : voicing[0]);
+    const rootPc = noteIndex(rootNote);
+
+    const voicing = smoothVoicing(prevVoicing, rootPc, quality, low, high, inst.voiceLeading ?? 'free');
+    prevVoicing = voicing;
+
+    const noteNames = voicing.map(p =>
+      `${noteFromIndex(((p % 12) + 12) % 12)}${clampOctave(Math.floor(p / 12) - 1)}`,
+    );
+    chordStrs.push(noteNames.length > 1 ? `[${noteNames.join(',')}]` : noteNames[0]);
   }
-  return decorate(`note("${chordStrs.join(' ')}").slow(${phrase.bars})`, inst, orbit);
+  return decorate(`note("${chordStrs.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
 }
 
 /**
- * Render a motif into a bar of sixteenth-note steps. Motif pitches are
- * **chord-tone indices** into the current chord's interval structure:
- *   pitch 0 = root, 1 = 3rd, 2 = 5th, 3 = 7th (for 7th chords)
- * Pitches beyond the chord size wrap into the next octave. This guarantees
- * every motif note is a chord tone, regardless of chord quality — so a
- * motif like `[0, 1, 2, 1]` plays 1-3-5-3 whether the chord is maj, min,
- * min7, dom7, or sus2.
+ * Convert one bar's worth of motif into a 16-step pattern. Pitch indices
+ * are chord-tone indices (0=root, 1=3rd, 2=5th, 3=7th, ...). The first
+ * note of each bar can be octave-anchored to the previous bar's last note
+ * via `anchorPitch`; subsequent within-bar notes follow the motif's
+ * natural chord-tone-index octave wrap.
  *
- * Returns a 16-step space-separated pattern ("~" for rests).
+ * Returns the step pattern AND the absolute MIDI pitch of the last note
+ * placed (so the next bar can anchor to it). Returns null lastPitch if
+ * no notes were placed.
  */
 function motifToBar(
   motif: Motif,
   chordRoot: NoteName,
   chordQuality: ChordQuality,
-  baseOctave: number
-): string {
+  baseOctave: number,
+  anchorPitch: Pitch | null,
+): { stepStr: string; lastPitch: Pitch | null } {
   const steps = Array(16).fill('~');
   const intervals = CHORD_INTERVALS[chordQuality];
   const chordSize = intervals.length;
   const chordRootPc = noteIndex(chordRoot);
   let stepCursor = 0;
+  let lastPitch: Pitch | null = null;
 
   for (let i = 0; i < motif.pitches.length; i++) {
     const pitch = motif.pitches[i];
@@ -143,64 +155,85 @@ function motifToBar(
     const stepCount = Math.max(1, Math.round(beatDur * 4));
     if (stepCursor >= 16) break;
 
-    // Chord-tone resolution: pitch is an index into the chord's interval
-    // array; pitches >= chordSize wrap to next octave.
     const octShift = Math.floor(pitch / chordSize);
     const idx = ((pitch % chordSize) + chordSize) % chordSize;
-    const semitonesAboveRoot = intervals[idx] + octShift * 12;
-    const absPc = chordRootPc + semitonesAboveRoot;
-    const pitchClass = ((absPc % 12) + 12) % 12;
-    const octaveLabel = baseOctave + Math.floor(absPc / 12);
-    const noteName = noteFromIndex(pitchClass);
-    steps[stepCursor] = `${noteName}${clampOctave(octaveLabel)}`;
+    const interval = intervals[idx];
+    const pc = ((chordRootPc + interval) % 12 + 12) % 12;
+
+    let abs: Pitch;
+    if (i === 0 && anchorPitch !== null) {
+      // Anchor first motif note to previous bar's last pitch — pick the
+      // octave of `pc` nearest to `anchorPitch`. Search a 1-octave window.
+      abs = nearestOctave(pc, anchorPitch, anchorPitch - 6, anchorPitch + 6);
+    } else {
+      // Natural placement: chord-tone-index octave-wrap from base octave.
+      const naturalAbs = (baseOctave + 1) * 12 + chordRootPc + interval + octShift * 12;
+      abs = naturalAbs;
+    }
+
+    const oct = clampOctave(Math.floor(abs / 12) - 1);
+    const noteName = noteFromIndex(((abs % 12) + 12) % 12);
+    steps[stepCursor] = `${noteName}${oct}`;
+    lastPitch = (oct + 1) * 12 + ((abs % 12) + 12) % 12;
     stepCursor += stepCount;
   }
-  return steps.join(' ');
+  return { stepStr: steps.join(' '), lastPitch };
 }
 
 /** Render the lead: motif statements at the phrase's motifSlots bars */
-function renderLead(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, orbit: number): string {
+function renderLead(
+  phrase: Phrase,
+  scaleNotes: NoteName[],
+  inst: Instrument,
+  orbit: number,
+  intensity: number,
+  phraseEnv: number,
+): string {
+  const dynInst = applyDynamics(inst, intensity, phraseEnv, 'lead');
   const baseOct = 4 + (inst.octaveOffset ?? 0);
   const restBar = Array(16).fill('~').join(' ');
   const bars: string[] = [];
+  let anchorPitch: Pitch | null = null;
   for (let bar = 0; bar < phrase.bars; bar++) {
     if (phrase.motifSlots[bar]) {
       const chordIdx = Math.floor(bar / phrase.barsPerChord);
       const degree = phrase.chordDegrees[chordIdx % phrase.chordDegrees.length];
       const quality = phrase.chordQualities[chordIdx % phrase.chordQualities.length];
       const chordRoot = scaleNotes[degree % scaleNotes.length];
-      bars.push(`[${motifToBar(phrase.motif, chordRoot, quality, baseOct)}]`);
+      const { stepStr, lastPitch } = motifToBar(
+        phrase.motif, chordRoot, quality, baseOct, anchorPitch,
+      );
+      bars.push(`[${stepStr}]`);
+      if (lastPitch !== null) anchorPitch = lastPitch;
     } else {
       bars.push(`[${restBar}]`);
     }
   }
-  // Angle brackets cycle through bars, one per cycle.
-  // `.slow(phrase.bars)` would give one element per phrase, which is wrong.
-  // Use space-separated bars + .slow(bars) so each bar-step gets 1 cycle.
-  // Each bar is a 16-step sub-pattern; the outer .slow makes each bar fit 1 cycle.
-  return decorate(`note("${bars.join(' ')}").slow(${phrase.bars})`, inst, orbit);
+  return decorate(`note("${bars.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
 }
 
-/**
- * Render the color voice: a sparse sprinkle of high chord tones.
- * One note per phrase on the final bar's 3rd or 5th.
- */
-function renderColor(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, orbit: number): string {
+/** Render the color voice: a sparse sprinkle of high chord tones. */
+function renderColor(
+  phrase: Phrase,
+  scaleNotes: NoteName[],
+  inst: Instrument,
+  orbit: number,
+  intensity: number,
+  _phraseEnv: number,
+): string {
+  const dynInst = applyDynamics(inst, intensity, STABLE_PHRASE_ENV, 'color');
   const baseOct = 4 + (inst.octaveOffset ?? 0);
   const rootIdx = noteIndex(scaleNotes[0]);
-  // Sparse: a single note near the start of each phrase, on the tonic-ish chord tone
   const bars: string[] = [];
   for (let bar = 0; bar < phrase.bars; bar++) {
-    // Sparkle on odd bars only (1, 3) — keeps color rare
     if (bar % 2 === 1) {
       const chordIdx = Math.floor(bar / phrase.barsPerChord);
       const degree = phrase.chordDegrees[chordIdx % phrase.chordDegrees.length];
-      const thirdDegree = (degree + 2) % scaleNotes.length;  // scale third of the chord
+      const thirdDegree = (degree + 2) % scaleNotes.length;
       const noteName = scaleNotes[thirdDegree];
       const noteIdx = noteIndex(noteName);
       const octBump = noteIdx < rootIdx ? 1 : 0;
       const note = `${noteName}${clampOctave(baseOct + octBump)}`;
-      // One note in the middle of the bar, silence elsewhere
       const steps = Array(16).fill('~');
       steps[8] = note;
       bars.push(`[${steps.join(' ')}]`);
@@ -208,39 +241,112 @@ function renderColor(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, o
       bars.push(`[${Array(16).fill('~').join(' ')}]`);
     }
   }
-  return decorate(`note("${bars.join(' ')}").slow(${phrase.bars})`, inst, orbit);
+  return decorate(`note("${bars.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
 }
 
-/** Decorate a drum sample pattern with its instrument params. Same shape as decorate()
- *  but uses `sound()` instead of `note()` (drums are samples, not pitches). */
-function decorateDrum(stepPattern: string, inst: Instrument, orbit: number): string {
+/**
+ * Default arp pattern when a mood enables an arp instrument but doesn't
+ * supply its own buildArp(). 16 sixteenth-note steps cycling through
+ * chord-tone indices 0-1-2-1 (root-third-fifth-third) — the canonical
+ * "trance arp" cascade. Pitches auto-conform to whatever chord is sounding.
+ */
+const DEFAULT_ARP: Motif = (() => {
+  const cycle = [0, 1, 2, 1];
+  const pitches = Array(16).fill(0).map((_, i) => cycle[i % cycle.length]);
+  return { pitches, rhythm: pitches.map(() => 0.25), length: 4 };
+})();
+
+/**
+ * Render a continuous arpeggio voice. Loops a 1-bar arp motif across each
+ * bar of the phrase, each bar conformed to that bar's chord. Octave is
+ * anchored across bars so the arp flows instead of jumping.
+ */
+function renderArp(
+  phrase: Phrase,
+  scaleNotes: NoteName[],
+  inst: Instrument,
+  orbit: number,
+  intensity: number,
+  arpMotif: Motif,
+): string {
+  const dynInst = applyDynamics(inst, intensity, STABLE_PHRASE_ENV, 'arp');
+  const baseOct = 4 + (inst.octaveOffset ?? 0);
+  const bars: string[] = [];
+  let anchorPitch: Pitch | null = null;
+  for (let bar = 0; bar < phrase.bars; bar++) {
+    const chordIdx = Math.floor(bar / phrase.barsPerChord);
+    const degree = phrase.chordDegrees[chordIdx % phrase.chordDegrees.length];
+    const quality = phrase.chordQualities[chordIdx % phrase.chordQualities.length];
+    const chordRoot = scaleNotes[degree % scaleNotes.length];
+    const { stepStr, lastPitch } = motifToBar(arpMotif, chordRoot, quality, baseOct, anchorPitch);
+    bars.push(`[${stepStr}]`);
+    if (lastPitch !== null) anchorPitch = lastPitch;
+  }
+  return decorate(`note("${bars.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
+}
+
+/** Decorate a drum sample pattern. Adds .slow(slowBars) when > 1. */
+function decorateDrum(
+  stepPattern: string,
+  inst: Instrument,
+  orbit: number,
+  slowBars: number,
+): string {
   const parts: string[] = [`sound("${stepPattern}")`];
+  if (slowBars > 1) parts.push(`.slow(${slowBars})`);
   if (inst.attack  !== undefined) parts.push(`.attack(${inst.attack})`);
   if (inst.decay   !== undefined) parts.push(`.decay(${inst.decay})`);
   if (inst.release !== undefined) parts.push(`.release(${inst.release})`);
   if (inst.lpf     !== undefined) parts.push(`.lpf(${Math.round(inst.lpf)})`);
-  if (inst.room    !== undefined) parts.push(`.room(${inst.room})`);
+  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`);
   parts.push(`.gain(${inst.gain.toFixed(3)})`);
   if (inst.pan     !== undefined) parts.push(`.pan(${inst.pan})`);
   parts.push(`.orbit(${orbit})`);
   return parts.join('\n  ');
 }
 
-/** Render the pulse (drums): one sub-stack of per-voice step patterns.
- *  Each voice loops its pattern at 1 bar/cycle — the Strudel setCps makes
- *  cycle = bar, so "bd bd bd bd" plays 4 kicks per bar.
+/**
+ * Render the pulse (drums) as bar-by-bar concatenated patterns. Most bars
+ * use the baseline; the very last bar of the section's final phrase swaps
+ * to the mood's fill (if defined). The whole multi-bar pattern is wrapped
+ * with .slow(phrase.bars) so the fill lands on the correct cycle.
  */
 function renderPulse(
+  phrase: Phrase,
   pulse: PulsePattern,
   voicing: PulseVoicing,
-  orbitStart: number
+  isLastPhraseInSection: boolean,
+  intensity: number,
+  phraseEnv: number,
+  orbitStart: number,
 ): { code: string; orbitsUsed: number } {
   const layers: string[] = [];
   let orbit = orbitStart;
-  if (pulse.kick  && voicing.kick)  { layers.push(decorateDrum(pulse.kick,  voicing.kick,  orbit++)); }
-  if (pulse.snare && voicing.snare) { layers.push(decorateDrum(pulse.snare, voicing.snare, orbit++)); }
-  if (pulse.hat   && voicing.hat)   { layers.push(decorateDrum(pulse.hat,   voicing.hat,   orbit++)); }
-  if (pulse.perc  && voicing.perc)  { layers.push(decorateDrum(pulse.perc,  voicing.perc,  orbit++)); }
+  const bars = phrase.bars;
+  const voiceNames: (keyof PulseVoicing)[] = ['kick', 'snare', 'hat', 'perc'];
+
+  for (const v of voiceNames) {
+    const baseline = pulse.baseline[v];
+    const fillStr = pulse.fill?.[v];
+    const inst = voicing[v];
+    if (!baseline || !inst) continue;
+
+    // Drums use a fixed phrase envelope (0.5 = neutral) so within-section
+    // phrase changes don't churn the drum string. Only the section's
+    // intensity drives drum loudness/brightness.
+    const dynInst = applyDynamics(inst, intensity, 0.5, 'pulse');
+
+    const barStrs: string[] = [];
+    for (let bar = 0; bar < bars; bar++) {
+      const isFinalBar = bar === bars - 1;
+      const useFill = isLastPhraseInSection && isFinalBar && pulse.fill !== undefined;
+      barStrs.push(useFill ? (fillStr ?? baseline) : baseline);
+    }
+
+    const fullPattern = barStrs.join(' ');
+    layers.push(decorateDrum(fullPattern, dynInst, orbit++, bars));
+  }
+
   if (layers.length === 0) return { code: '', orbitsUsed: 0 };
   if (layers.length === 1) return { code: layers[0], orbitsUsed: orbit - orbitStart };
   return {
@@ -249,27 +355,46 @@ function renderPulse(
   };
 }
 
+/** Performer-level context — what the engine tells the performer. */
+export interface PerformerContext {
+  sectionType: SectionType;
+  sectionIntensity: number;
+  phraseIdx: number;
+  phrasesInSection: number;
+  isLastPhraseInSection: boolean;
+  /** Optional mood-specific arp motif; if undefined the performer uses DEFAULT_ARP */
+  arpMotif?: Motif;
+}
+
 /**
  * Main entry: convert a Phrase into a single stack() Strudel pattern.
  *
  * The pattern loops once per phrase (4 bars). When the engine wants a new
- * phrase, it calls this again with the new Phrase and re-evaluates in Strudel.
+ * phrase, it calls this again with the new Phrase and re-evaluates Strudel.
  */
 export function renderPhrase(
   phrase: Phrase,
   keyRoot: NoteName,
   scaleType: ScaleType,
-  voicing: Voicing
+  voicing: Voicing,
+  ctx: PerformerContext,
 ): string {
   const scaleNotes = getScaleNotes(keyRoot, scaleType);
+  const phraseEnv = phraseEnvelope(ctx.phraseIdx, ctx.phrasesInSection, ctx.sectionType);
+  const intensity = ctx.sectionIntensity;
   const layers: string[] = [];
   let orbit = 1;
-  if (voicing.bass)  { layers.push(renderBass(phrase,  scaleNotes, voicing.bass,  orbit++)); }
-  if (voicing.chord) { layers.push(renderChord(phrase, scaleNotes, voicing.chord, orbit++)); }
-  if (voicing.lead)  { layers.push(renderLead(phrase,  scaleNotes, voicing.lead,  orbit++)); }
-  if (voicing.color) { layers.push(renderColor(phrase, scaleNotes, voicing.color, orbit++)); }
+  if (voicing.bass)  { layers.push(renderBass( phrase, scaleNotes, voicing.bass,  orbit++, intensity, phraseEnv)); }
+  if (voicing.pad)   { layers.push(renderChord(phrase, scaleNotes, voicing.pad,   orbit++, intensity, phraseEnv, 'pad')); }
+  if (voicing.chord) { layers.push(renderChord(phrase, scaleNotes, voicing.chord, orbit++, intensity, phraseEnv)); }
+  if (voicing.arp)   { layers.push(renderArp(  phrase, scaleNotes, voicing.arp,   orbit++, intensity, ctx.arpMotif ?? DEFAULT_ARP)); }
+  if (voicing.lead)  { layers.push(renderLead( phrase, scaleNotes, voicing.lead,  orbit++, intensity, phraseEnv)); }
+  if (voicing.color) { layers.push(renderColor(phrase, scaleNotes, voicing.color, orbit++, intensity, phraseEnv)); }
   if (voicing.pulse && phrase.pulse) {
-    const { code, orbitsUsed } = renderPulse(phrase.pulse, voicing.pulse, orbit);
+    const { code, orbitsUsed } = renderPulse(
+      phrase, phrase.pulse, voicing.pulse,
+      ctx.isLastPhraseInSection, intensity, phraseEnv, orbit,
+    );
     if (code) { layers.push(code); orbit += orbitsUsed; }
   }
   if (layers.length === 0) return 'silence';

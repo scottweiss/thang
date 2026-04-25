@@ -6,8 +6,8 @@
  * 3rd and 7th. Distinct from lofi: heavier kick, snare behind the beat.
  */
 
-import type { NoteName, ScaleType } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
+import type { NoteName, ScaleType, ChordQuality } from '../types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
 function pick<T>(arr: readonly T[]): T {
@@ -93,6 +93,21 @@ export class BlockheadComposer implements MoodComposer {
         pan: 0.45,
         octaveOffset: 1,
       },
+      pad: {
+        // Atmospheric warm pad sustaining UNDER the Rhodes comping —
+        // adds the "dusty room" feel that boom-bap-with-pads (Madvillain,
+        // Pete Rock instrumentals) is known for. Rooted voicing keeps the
+        // pad from competing with the Rhodes inversions.
+        sound: 'gm_pad_warm',
+        attack: 0.8,
+        release: 2.5,
+        lpf: 1900,
+        gain: 0.10,
+        room: 0.55,
+        pan: 0.50,
+        octaveOffset: -1,
+        voiceLeading: 'rooted',
+      } satisfies Instrument,
       pulse: {
         kick: {
           sound: 'bd',
@@ -151,17 +166,18 @@ export class BlockheadComposer implements MoodComposer {
   }
 
   sectionShape(type: SectionType): SectionShape {
+    // Pad runs through every section as the dusty atmospheric foundation.
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.40 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pad', 'color']),                       intensity: 0.40 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'pulse']),            intensity: 0.60 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pad', 'color', 'pulse']),              intensity: 0.60 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.75 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'color', 'pulse']),      intensity: 0.75 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.45 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pad', 'color']),                       intensity: 0.45 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.65 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'color', 'pulse']),      intensity: 0.65 };
     }
   }
 
@@ -181,13 +197,26 @@ export class BlockheadComposer implements MoodComposer {
 
   buildPulse(sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): PulsePattern | null {
     if (sectionType === 'intro' || sectionType === 'breakdown') return null;
-    // Boom-bap: kick on 1 + "and" of 2 + 3; snare on 2 and 4 (pushed back
-    // slightly via gap); swung hats; rim ghost-clicks between snares.
+    // Boom-bap: kick on 1 + "and" of 2 + 3; snare on 2 and 4; swung hats.
     return {
-      kick:  'bd ~ ~ bd bd ~ ~ ~',       // 1 + and-of-2 + 3
-      snare: '~ ~ sd ~ ~ ~ sd ~',        // 2 and 4
-      hat:   'hh hh ~ hh hh ~ hh hh',    // swung, double-hit feel
-      perc:  '~ rim ~ ~ rim ~ rim ~',    // ghost-snare skitter
+      baseline: {
+        kick:  'bd ~ ~ bd bd ~ ~ ~',
+        snare: '~ ~ sd ~ ~ ~ sd ~',
+        hat:   'hh hh ~ hh hh ~ hh hh',
+        perc:  '~ rim ~ ~ rim ~ rim ~',
+      },
+      // Boom-bap fill — preserve the swung kick, just add snare flam at
+      // the end of the bar plus extra rim skitter.
+      fill: {
+        kick:  'bd ~ ~ bd bd ~ ~ ~',
+        snare: '~ ~ sd ~ ~ sd sd sd',
+        hat:   'hh hh ~ hh hh ~ hh hh',
+        perc:  '~ rim ~ rim rim ~ rim ~',
+      },
     };
+  }
+
+  tonicQuality(): ChordQuality {
+    return 'min7';
   }
 }

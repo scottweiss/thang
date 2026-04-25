@@ -14,6 +14,15 @@ export interface Progression {
   barsPerChord: number;
 }
 
+/**
+ * Optional cadence-enforcement hook. The engine forces the last phrase of
+ * every section to land on tonic ('closed' cadence). Each mood may define
+ * its preferred tonic chord quality — e.g. lofi prefers maj7, trance min,
+ * ambient sus2. Defaults to the quality of the first degree-0 chord found
+ * in the natural progression, or 'maj'/'min' based on scale type.
+ */
+export type TonicHint = ChordQuality | undefined;
+
 export interface MoodComposer {
   name: string;
 
@@ -47,8 +56,27 @@ export interface MoodComposer {
 
   /**
    * Drum pattern for a phrase (optional — return null if this mood doesn't
-   * use drums, or if the section shouldn't). Called once per phrase; the
-   * returned pattern loops across the phrase's bars.
+   * use drums, or if the section shouldn't). Called once per phrase. The
+   * returned `baseline` plays on every bar; the optional `fill` plays on
+   * the final bar of the section's last phrase.
    */
   buildPulse?(sectionType: SectionType, phraseIdx: number, totalPhrases: number): PulsePattern | null;
+
+  /**
+   * Optional override of this mood's tonic chord quality, used when the
+   * engine enforces a 'closed' cadence on the last phrase of a section.
+   * If undefined, the engine picks the quality of the first degree-0 chord
+   * in the natural progression, or falls back to 'maj'/'min'.
+   */
+  tonicQuality?(): TonicHint;
+
+  /**
+   * Optional arp pattern: chord-tone indices + rhythm filling exactly one
+   * bar of 4 beats. The performer loops this per bar of the phrase, with
+   * the chord-tone indices auto-conformed to whatever chord is sounding.
+   *
+   * If undefined and the voicing declares an `arp` instrument, the
+   * performer uses a default 16th-note 1-3-5-3 cascade.
+   */
+  buildArp?(scaleType: ScaleType): Motif;
 }
