@@ -45,7 +45,7 @@ describe('performer output is valid Strudel', () => {
     const hits = onsets(p, 0, 4);
     const gains = hits.map((h: any) => h.value.gain as number);
     expect(gains.length).toBeGreaterThan(2);
-    expect(new Set(gains.map(g => g.toFixed(3))).size).toBeGreaterThan(1);
+    expect(new Set(gains.map((g: number) => g.toFixed(3))).size).toBeGreaterThan(1);
     // a note landing exactly on a bar downbeat is never quieter than the quietest note
     const downbeat = hits.filter((h: any) => Math.abs(h.begin - Math.round(h.begin)) < 1e-6).map((h: any) => h.value.gain as number);
     if (downbeat.length) expect(Math.min(...downbeat)).toBeGreaterThanOrEqual(Math.max(...gains) - 1e-9);
