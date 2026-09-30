@@ -27,6 +27,10 @@ import {
 import { applyDynamics, phraseEnvelope } from './dynamics';
 import { accentBar, DEFAULT_ACCENT } from './accent';
 
+/** Shared effects orbits: one reverb/delay for all pitched voices, dry-ish drums. */
+export const ORBIT_SPACE = 1;
+export const ORBIT_DRUMS = 2;
+
 /** Clamp to GM soundfont safe range (2-6) */
 function clampOctave(n: number): number {
   return Math.max(2, Math.min(6, n));
@@ -56,8 +60,8 @@ function decorate(pattern: string, inst: Instrument, orbit: number, gainPattern?
   if (inst.vibmod  !== undefined) parts.push(`.vibmod(${inst.vibmod})`);
   if (inst.distort !== undefined) parts.push(`.distort(${inst.distort})`);
   if (inst.phaser  !== undefined) parts.push(`.phaser(${inst.phaser})`);
-  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`);
-  if (inst.delay   !== undefined) parts.push(`.delay(${inst.delay.toFixed(3)})`);
+  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`, `.roomsize(3)`);
+  if (inst.delay   !== undefined) parts.push(`.delay(${inst.delay.toFixed(3)})`, `.delaysync(0.1875)`, `.delayfeedback(0.38)`);
   parts.push(gainPattern !== undefined ? `.gain(${gainPattern})` : `.gain(${inst.gain.toFixed(3)})`);
   if (inst.pan     !== undefined) parts.push(`.pan(${inst.pan})`);
   if (inst.nudge   !== undefined) parts.push(`.nudge(${inst.nudge})`);
@@ -328,7 +332,10 @@ function decorateDrum(
   if (inst.decay   !== undefined) parts.push(`.decay(${inst.decay})`);
   if (inst.release !== undefined) parts.push(`.release(${inst.release})`);
   if (inst.lpf     !== undefined) parts.push(`.lpf(${Math.round(inst.lpf)})`);
-  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`);
+  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`, `.roomsize(3)`);
+  if (inst.bank    !== undefined) parts.push(`.bank("${inst.bank}")`);
+  if (inst.duck    !== undefined) parts.push(`.duckorbit(${ORBIT_SPACE})`, `.duckattack(0.12)`, `.duckdepth(${inst.duck})`);
+  if (inst.nudge   !== undefined) parts.push(`.nudge(${inst.nudge})`);
   parts.push(`.gain(${inst.gain.toFixed(3)})`);
   if (inst.pan     !== undefined) parts.push(`.pan(${inst.pan})`);
   parts.push(`.orbit(${orbit})`);
@@ -348,10 +355,8 @@ function renderPulse(
   isLastPhraseInSection: boolean,
   intensity: number,
   phraseEnv: number,
-  orbitStart: number,
-): { code: string; orbitsUsed: number } {
+): { code: string } {
   const layers: string[] = [];
-  let orbit = orbitStart;
   const bars = phrase.bars;
   const voiceNames: (keyof PulseVoicing)[] = ['kick', 'snare', 'hat', 'perc'];
 
@@ -374,14 +379,13 @@ function renderPulse(
     }
 
     const fullPattern = barStrs.join(' ');
-    layers.push(decorateDrum(fullPattern, dynInst, orbit++, bars));
+    layers.push(decorateDrum(fullPattern, dynInst, ORBIT_DRUMS, bars));
   }
 
-  if (layers.length === 0) return { code: '', orbitsUsed: 0 };
-  if (layers.length === 1) return { code: layers[0], orbitsUsed: orbit - orbitStart };
+  if (layers.length === 0) return { code: '' };
+  if (layers.length === 1) return { code: layers[0] };
   return {
     code: `stack(\n${layers.join(',\n')}\n)`,
-    orbitsUsed: orbit - orbitStart,
   };
 }
 
@@ -415,19 +419,18 @@ export function renderPhrase(
   const phraseEnv = phraseEnvelope(ctx.phraseIdx, ctx.phrasesInSection, ctx.sectionType);
   const intensity = ctx.sectionIntensity;
   const layers: string[] = [];
-  let orbit = 1;
-  if (voicing.bass)  { layers.push(renderBass( phrase, scaleNotes, voicing.bass,  orbit++, intensity, phraseEnv)); }
-  if (voicing.pad)   { layers.push(renderChord(phrase, scaleNotes, voicing.pad,   orbit++, intensity, phraseEnv, 'pad')); }
-  if (voicing.chord) { layers.push(renderChord(phrase, scaleNotes, voicing.chord, orbit++, intensity, phraseEnv)); }
-  if (voicing.arp)   { layers.push(renderArp(  phrase, scaleNotes, voicing.arp,   orbit++, intensity, ctx.arpMotif ?? DEFAULT_ARP)); }
-  if (voicing.lead)  { layers.push(renderLead( phrase, scaleNotes, voicing.lead,  orbit++, intensity, phraseEnv)); }
-  if (voicing.color) { layers.push(renderColor(phrase, scaleNotes, voicing.color, orbit++, intensity, phraseEnv)); }
+  if (voicing.bass)  { layers.push(renderBass( phrase, scaleNotes, voicing.bass,  ORBIT_SPACE, intensity, phraseEnv)); }
+  if (voicing.pad)   { layers.push(renderChord(phrase, scaleNotes, voicing.pad,   ORBIT_SPACE, intensity, phraseEnv, 'pad')); }
+  if (voicing.chord) { layers.push(renderChord(phrase, scaleNotes, voicing.chord, ORBIT_SPACE, intensity, phraseEnv)); }
+  if (voicing.arp)   { layers.push(renderArp(  phrase, scaleNotes, voicing.arp,   ORBIT_SPACE, intensity, ctx.arpMotif ?? DEFAULT_ARP)); }
+  if (voicing.lead)  { layers.push(renderLead( phrase, scaleNotes, voicing.lead,  ORBIT_SPACE, intensity, phraseEnv)); }
+  if (voicing.color) { layers.push(renderColor(phrase, scaleNotes, voicing.color, ORBIT_SPACE, intensity, phraseEnv)); }
   if (voicing.pulse && phrase.pulse) {
-    const { code, orbitsUsed } = renderPulse(
+    const { code } = renderPulse(
       phrase, phrase.pulse, voicing.pulse,
-      ctx.isLastPhraseInSection, intensity, phraseEnv, orbit,
+      ctx.isLastPhraseInSection, intensity, phraseEnv,
     );
-    if (code) { layers.push(code); orbit += orbitsUsed; }
+    if (code) layers.push(code);
   }
   if (layers.length === 0) return 'silence';
   const body = layers.length === 1 ? layers[0] : `stack(\n${layers.join(',\n')}\n)`;

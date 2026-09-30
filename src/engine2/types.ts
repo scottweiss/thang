@@ -70,6 +70,10 @@ export interface Instrument {
   fmDecay?: number;
   /** Micro-timing in seconds (positive = late) */
   nudge?: number;
+  /** Drums only: depth (0-1) to duck the shared pitched-voice orbit on every hit (sidechain feel) */
+  duck?: number;
+  /** Drum-machine bank, e.g. 'RolandTR909' (drums only) */
+  bank?: string;
   /** Depth (0-1) of per-note velocity accents on grid-rendered roles; omit for the role default */
   accent?: number;
   /**

@@ -93,3 +93,35 @@ describe('swing', () => {
     expect(begins.some((b: number) => Math.abs(b * 16 - Math.round(b * 16)) > 1e-6)).toBe(true);
   });
 });
+
+describe('shared bus', () => {
+  it('all pitched voices share orbit 1 and drums use orbit 2', () => {
+    const e = new Engine2('trance');
+    for (let i = 0; i < 2; i++) e.skipSection();
+    const p = e.getPattern();
+    const orbits = [...p.matchAll(/\.orbit\((\d+)\)/g)].map(m => Number(m[1]));
+    expect(new Set(orbits)).toEqual(new Set([1, 2]));
+    // every drum layer (starts a line with sound("bd ...") etc.) sits on orbit 2
+    expect([...p.matchAll(/\nsound\("/g)].length).toBeGreaterThan(0);
+    for (const m of p.matchAll(/\nsound\("[^"]*"\)[^]*?\.orbit\((\d+)\)/g)) {
+      expect(m[1]).toBe('2');
+    }
+  });
+
+  it('delays are tempo-synced and reverb has one shared size', () => {
+    let sawDelay = false;
+    for (const mood of ['dnb', 'lofi', 'ambient', 'flim', 'downtempo', 'xtal', 'plantasia', 'avril'] as const) {
+      const e = new Engine2(mood);
+      for (let i = 0; i < 4; i++) {
+        const p = e.getPattern();
+        const delays = (p.match(/\.delay\(/g) ?? []).length;
+        if (delays) sawDelay = true;
+        expect((p.match(/\.delaysync\(0\.1875\)/g) ?? []).length).toBe(delays);
+        const rooms = (p.match(/\.room\(/g) ?? []).length;
+        expect((p.match(/\.roomsize\(3\)/g) ?? []).length).toBe(rooms);
+        e.skipSection();
+      }
+    }
+    expect(sawDelay).toBe(true);
+  });
+});
