@@ -2,13 +2,14 @@ let initialized = false;
 let strudelReady = false;
 let strudelEvaluate: ((code: string, autoplay?: boolean) => Promise<any>) | null = null;
 let strudelHush: (() => void) | null = null;
+let repl: any = null;
 
 export async function initStrudel(): Promise<void> {
   if (initialized) return;
   initialized = true;
 
   const mod = await import('@strudel/web');
-  await mod.initStrudel();
+  repl = await mod.initStrudel();
 
   // Register GM soundfonts using @strudel/web's own registerSound.
   //
@@ -96,4 +97,9 @@ export function hush(): void {
   if (strudelHush) {
     strudelHush();
   }
+}
+
+/** Current scheduler position in cycles (1 cycle = 1 bar). 0 when not started. */
+export function nowCycle(): number {
+  return repl?.scheduler?.now?.() ?? 0;
 }

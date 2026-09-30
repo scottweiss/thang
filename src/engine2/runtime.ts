@@ -1,8 +1,8 @@
 /**
  * Engine2Runtime — the real-time controller that engine2 has been missing.
  *
- * Owns the Strudel handle, ticks the engine at requestAnimationFrame
- * cadence, and re-evaluates Strudel only when a phrase boundary crosses.
+ * Owns the Strudel handle, syncs the engine to Strudel's scheduler clock
+ * on a short timer, and re-evaluates Strudel only when a phrase boundary crosses.
  * Replaces the old GenerativeController/GenerativeState model wholesale.
  *
  * Lifecycle:
@@ -16,8 +16,9 @@
  */
 
 import type { Mood } from '../types';
-import { evaluate, hush } from '../strudel/bridge';
+import { evaluate, hush, nowCycle } from '../strudel/bridge';
 import { Engine2, type EngineSnapshot } from './engine';
+import { sanitizeCycle } from './schedule';
 
 /**
  * Snapshot of the runtime emitted to subscribers each tick. Includes the
@@ -41,8 +42,8 @@ export class Engine2Runtime {
   private currentMood: Mood | null = null;
   private playing = false;
   private elapsed = 0;
-  private lastTickMs = 0;
-  private rafId: number | null = null;
+  private startedAtMs = 0;
+  private timerId: ReturnType<typeof setInterval> | null = null;
   private listener: StateListener | null = null;
   private prevChordKey = '';
   private prevSectionType = '';
@@ -64,18 +65,22 @@ export class Engine2Runtime {
     }
     this.playing = true;
     this.elapsed = 0;
-    this.lastTickMs = performance.now();
+    this.startedAtMs = performance.now();
+    // Strudel's scheduler restarts its cycle counter at 0 on every start.
+    this.engine.beginAt(0);
     await this.evaluateCurrentPattern();
-    this.tickLoop();
+    // A 50 ms timer, not rAF: rAF is paused in hidden tabs and the engine must
+    // keep pace with the audio clock (it has a full phrase of headroom).
+    this.timerId = setInterval(this.tick, 50);
   }
 
   /** Stop playback. Hushes Strudel; engine state is preserved for restart. */
   stop(): void {
     if (!this.playing) return;
     this.playing = false;
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
+    if (this.timerId !== null) {
+      clearInterval(this.timerId);
+      this.timerId = null;
     }
     hush();
     this.emit(true);  // final state emit so UI can show stopped
@@ -89,17 +94,16 @@ export class Engine2Runtime {
     if (this.currentMood === mood && this.engine) return;
     this.currentMood = mood;
     this.engine = new Engine2(mood);
+    this.engine.beginAt(this.playing ? this.currentCycle() : 0);
     this.elapsed = 0;
-    if (this.playing) {
-      await this.evaluateCurrentPattern();
-    }
+    if (this.playing) await this.evaluateCurrentPattern();
     this.emit();
   }
 
   /** Skip to the next phrase, re-evaluating Strudel. */
   async skipPhrase(): Promise<void> {
     if (!this.engine) return;
-    this.engine.skipPhrase();
+    this.engine.skipPhrase(this.playing ? this.currentCycle() : undefined);
     if (this.playing) await this.evaluateCurrentPattern();
     this.emit(true);
   }
@@ -107,7 +111,7 @@ export class Engine2Runtime {
   /** Skip to the next section, re-evaluating Strudel. */
   async skipSection(): Promise<void> {
     if (!this.engine) return;
-    this.engine.skipSection();
+    this.engine.skipSection(this.playing ? this.currentCycle() : undefined);
     if (this.playing) await this.evaluateCurrentPattern();
     this.emit(true);
   }
@@ -120,31 +124,27 @@ export class Engine2Runtime {
 
   // --- internals -------------------------------------------------------
 
-  private tickLoop = (): void => {
-    if (!this.playing || !this.engine) return;
-    const now = performance.now();
-    const dt = Math.max(0, (now - this.lastTickMs) / 1000);
-    this.lastTickMs = now;
-    this.elapsed += dt;
+  private currentCycle(): number {
+    return sanitizeCycle(nowCycle(), performance.now() - this.startedAtMs);
+  }
 
-    const phraseChanged = this.engine.advance(dt);
+  private tick = (): void => {
+    if (!this.playing || !this.engine) return;
+    this.elapsed = (performance.now() - this.startedAtMs) / 1000;
+    const phraseChanged = this.engine.syncToCycle(this.currentCycle());
     if (phraseChanged) {
-      // Re-evaluate Strudel with the new phrase's pattern. Done async so
-      // the tick loop doesn't stall on the audio context call.
+      // The running program already contains this phrase and the next; this
+      // re-evaluation only appends the phrase after that, so it is seamless.
       this.evaluateCurrentPattern().catch(err =>
         console.warn('[engine2] evaluate failed:', err),
       );
     }
     this.emit();
-    this.rafId = requestAnimationFrame(this.tickLoop);
   };
 
   private async evaluateCurrentPattern(): Promise<void> {
     if (!this.engine) return;
-    const pattern = this.engine.getPattern();
-    const cps = this.engine.getTempo() / 240;
-    const fullCode = `setCps(${cps.toFixed(4)})\n${pattern}`;
-    await evaluate(fullCode);
+    await evaluate(this.engine.getScheduledCode());
   }
 
   private buildState(chordChanged: boolean, sectionChanged: boolean): RuntimeState {

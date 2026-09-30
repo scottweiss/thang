@@ -1,4 +1,4 @@
-import { initStrudel } from './strudel/bridge';
+import { initStrudel, nowCycle } from './strudel/bridge';
 import { Engine2Runtime } from './engine2/runtime';
 import { setupUI } from './ui/controls';
 import { Visualizer } from './ui/visualizer';
@@ -32,3 +32,5 @@ runtime.onState((state) => {
   updateState(state);
   visualizer.update(state);
 });
+
+(window as any).thang = { runtime, nowCycle };
