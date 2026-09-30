@@ -15,3 +15,8 @@ declare module '@strudel/soundfonts/gm.mjs' {
   const gm: Record<string, string[]>;
   export default gm;
 }
+
+// Used by the node-side test helper only (src/engine2/test-support).
+declare module '@strudel/core';
+declare module '@strudel/mini';
+declare module '@strudel/transpiler';
