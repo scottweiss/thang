@@ -16,6 +16,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -51,7 +52,7 @@ export class SyroComposer implements MoodComposer {
   pickVoicing(): Voicing {
     return {
       bass: {
-        sound: 'gm_synth_bass_2',
+        ...PRESET.fmBass,
         attack: 0.005,
         decay: 0.15,
         sustain: 0.2,
@@ -72,7 +73,7 @@ export class SyroComposer implements MoodComposer {
         octaveOffset: -1,
       },
       lead: {
-        sound: 'gm_lead_7_fifths',
+        ...PRESET.sawLead,
         attack: 0.01,
         decay: 0.18,
         sustain: 0.4,
@@ -85,7 +86,7 @@ export class SyroComposer implements MoodComposer {
         octaveOffset: 0,
       },
       color: {
-        sound: 'gm_tinkle_bell',
+        ...PRESET.fmBell,
         attack: 0.005,
         release: 0.8,
         lpf: 4000,

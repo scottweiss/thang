@@ -9,6 +9,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -42,7 +43,7 @@ export class TranceComposer implements MoodComposer {
   pickVoicing(): Voicing {
     return {
       bass: {
-        sound: 'gm_synth_bass_1',
+        ...PRESET.rollingBass,
         attack: 0.005,
         decay: 0.15,
         sustain: 0.1,
@@ -53,7 +54,7 @@ export class TranceComposer implements MoodComposer {
         octaveOffset: -2,      // bass at octave 2
       },
       chord: {
-        sound: 'gm_string_ensemble_1',
+        ...PRESET.superPad,
         attack: 0.15,
         release: 1.5,
         lpf: 3200,
@@ -64,7 +65,7 @@ export class TranceComposer implements MoodComposer {
         voiceLeading: 'rooted', // anthemic parallel motion — no thin inversions
       },
       lead: {
-        sound: 'gm_lead_2_sawtooth',
+        ...PRESET.sawLead,
         attack: 0.01,
         decay: 0.15,
         sustain: 0.7,
@@ -77,7 +78,7 @@ export class TranceComposer implements MoodComposer {
         octaveOffset: 0,       // lead at octave 4
       },
       color: {
-        sound: 'gm_pad_sweep',
+        ...PRESET.superPad,
         attack: 1.2,
         release: 2.5,
         lpf: 2800,
@@ -89,7 +90,7 @@ export class TranceComposer implements MoodComposer {
       arp: {
         // The iconic trance arp — short plucky synth, fast 16ths, generous
         // delay for that cascading "rolling" character.
-        sound: 'gm_lead_4_chiff',
+        ...PRESET.pluckArp,
         attack: 0.005,
         decay: 0.12,
         sustain: 0.15,

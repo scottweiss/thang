@@ -31,8 +31,9 @@ describe('engine2', () => {
     expect(pattern).toMatch(/bd ~ ~ ~ ~ ~ ~ ~ ~ ~ bd ~ ~ ~ ~ ~/);
     // Snare on 2 and 4 in 16-step grid
     expect(pattern).toMatch(/~ ~ ~ ~ sd ~ ~ ~ ~ ~ ~ ~ sd ~ ~ ~/);
-    // Reese-style synth bass
-    expect(pattern).toMatch(/gm_synth_bass_2/);
+    // Reese-style synth bass: detuned mono supersaw (detune 0.4 is unique to the reese preset)
+    expect(pattern).toMatch(/\.sound\("supersaw"\)/);
+    expect(pattern).toMatch(/\.detune\(0\.4\)/);
   });
 
   it('Lofi uses warm tempo + extended harmony + hip-hop pulse at peak', () => {
@@ -72,7 +73,8 @@ describe('engine2', () => {
     const pattern = e.getPattern();
     // Peak should have drums
     expect(pattern).toMatch(/\bbd\b/);
-    expect(pattern).toMatch(/gm_synth_bass_1|gm_lead_2_sawtooth/);
+    // native saw voices: rolling bass + saw lead
+    expect(pattern).toMatch(/\.sound\("sawtooth"\)/);
   });
 
   it('Ambient uses slow tempo + lydian/major/dorian + no drums', () => {
@@ -153,7 +155,7 @@ describe('engine2', () => {
     const barSec = (60 / e.getTempo()) * 4;
     e.advance(barSec * 17);  // past intro+build into peak
     const pattern = e.getPattern();
-    expect(pattern).toMatch(/gm_pad_warm/);
+    expect(pattern).toMatch(/\.vib\(4\)/);          // warmPad preset (supersaw with gentle vibrato)
     expect(pattern).toMatch(/\bbd\b/);
     // halftime: kick on 1 only (baseline 'bd ~ ~ ~ ~ ~ ~ ~'), not bd-per-beat
     expect(pattern).toMatch(/bd ~ ~ ~ ~ ~ ~ ~/);
@@ -353,7 +355,7 @@ describe('engine2', () => {
       const barSec = (60 / e.getTempo()) * 4;
       e.advance(barSec * 17);  // into peak
       const pattern = e.getPattern();
-      expect(pattern).toMatch(/gm_lead_4_chiff/);
+      expect(pattern).toMatch(/\.lpdecay\(0\.14\)/);   // pluckArp preset
     });
 
     it('Plantasia peak includes the warm Moog-era arp', () => {
@@ -370,7 +372,7 @@ describe('engine2', () => {
       e.advance(barSec * 13);  // intro 4 + build 8 = 12; +1 puts us in peak
       const pattern = e.getPattern();
       expect(pattern).toMatch(/gm_string_ensemble_2/);  // pad
-      expect(pattern).toMatch(/gm_lead_5_charang/);     // arp
+      expect(pattern).toMatch(/\.lpdecay\(0\.14\)/);      // arp (pluckArp preset)
       expect(pattern).toMatch(/gm_brass_section/);      // chord still there
     });
 

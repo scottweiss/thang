@@ -7,6 +7,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -57,7 +58,7 @@ export class AmbientComposer implements MoodComposer {
         octaveOffset: -2,
       },
       chord: {
-        sound: 'gm_pad_halo',
+        ...PRESET.superPad,
         attack: 1.5,
         release: 3.5,
         lpf: 1800,
@@ -68,7 +69,7 @@ export class AmbientComposer implements MoodComposer {
       },
       // no lead — ambient doesn't chase melody
       color: {
-        sound: 'gm_fx_crystal',
+        ...PRESET.fmBell,
         attack: 0.05,
         release: 2.5,
         lpf: 3800,

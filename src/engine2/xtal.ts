@@ -10,6 +10,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -61,7 +62,7 @@ export class XtalComposer implements MoodComposer {
         octaveOffset: -2,
       },
       chord: {
-        sound: 'gm_pad_polysynth',
+        ...PRESET.superPad,
         attack: 0.3,
         release: 1.8,
         lpf: 2800,
@@ -71,7 +72,7 @@ export class XtalComposer implements MoodComposer {
         octaveOffset: -1,
       },
       lead: {
-        sound: 'gm_synth_strings_1',
+        ...PRESET.sawLead,
         attack: 0.08,
         decay: 0.2,
         sustain: 0.65,

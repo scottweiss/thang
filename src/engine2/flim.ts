@@ -9,6 +9,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -56,7 +57,7 @@ export class FlimComposer implements MoodComposer {
         octaveOffset: -2,
       },
       chord: {
-        sound: 'gm_pad_new_age',
+        ...PRESET.warmPad,
         attack: 0.9,
         release: 2.5,
         lpf: 2000,

@@ -9,6 +9,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -51,7 +52,7 @@ export class DnbComposer implements MoodComposer {
     return {
       bass: {
         // Reese-ish: synth bass with longer release for that growling sustain.
-        sound: 'gm_synth_bass_2',
+        ...PRESET.reeseBass,
         attack: 0.005,
         decay: 0.4,
         sustain: 0.5,
@@ -64,7 +65,7 @@ export class DnbComposer implements MoodComposer {
       chord: {
         // Atmospheric pad — DnB chord stabs ride on pad-y instruments.
         // Rooted voicing: liquid DnB stabs sound right in root position.
-        sound: 'gm_pad_halo',
+        ...PRESET.superPad,
         attack: 0.5,
         release: 1.8,
         lpf: 2400,

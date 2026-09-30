@@ -9,6 +9,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -45,7 +46,7 @@ export class DowntempoComposer implements MoodComposer {
   pickVoicing(): Voicing {
     return {
       bass: {
-        sound: 'gm_synth_bass_2',
+        ...PRESET.subBass,
         attack: 0.01,
         decay: 0.6,
         sustain: 0.4,
@@ -56,7 +57,7 @@ export class DowntempoComposer implements MoodComposer {
         octaveOffset: -2,
       },
       chord: {
-        sound: 'gm_pad_warm',
+        ...PRESET.warmPad,
         attack: 0.6,
         release: 2.5,
         lpf: 2000,
@@ -80,7 +81,7 @@ export class DowntempoComposer implements MoodComposer {
       },
       color: {
         // Metallic pad — trip-hop edge; frees pad_halo for ambient's spacious identity
-        sound: 'gm_pad_metallic',
+        ...PRESET.fmBell,
         attack: 0.8,
         release: 2.8,
         lpf: 2600,

@@ -10,6 +10,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -111,7 +112,7 @@ export class DiscoComposer implements MoodComposer {
       arp: {
         // Synth-disco era arpeggiator (Donna Summer "I Feel Love" lineage):
         // bright plucky synth running 16ths, heavy delay for cascade.
-        sound: 'gm_lead_5_charang',
+        ...PRESET.pluckArp,
         attack: 0.005,
         decay: 0.1,
         sustain: 0.2,

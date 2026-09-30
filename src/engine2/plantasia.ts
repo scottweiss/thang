@@ -10,6 +10,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
+import { PRESET } from './voices';
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -54,7 +55,7 @@ export class PlantasiaComposer implements MoodComposer {
         octaveOffset: -2,      // bass sits at octave 2 (relative to base octave 4)
       },
       chord: {
-        sound: 'gm_pad_warm',
+        ...PRESET.warmPad,
         attack: 0.35,
         release: 1.8,
         lpf: 2200,

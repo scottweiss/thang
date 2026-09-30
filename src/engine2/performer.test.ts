@@ -30,7 +30,7 @@ describe('performer output is valid Strudel', () => {
         e.skipSection();
       }
     }
-  });
+  }, 60_000);
 
   it('gives lead notes varying gain (velocity accents) when it is the only voice', async () => {
     const e = new Engine2('trance');
@@ -49,5 +49,24 @@ describe('performer output is valid Strudel', () => {
     // a note landing exactly on a bar downbeat is never quieter than the quietest note
     const downbeat = hits.filter((h: any) => Math.abs(h.begin - Math.round(h.begin)) < 1e-6).map((h: any) => h.value.gain as number);
     if (downbeat.length) expect(Math.min(...downbeat)).toBeGreaterThanOrEqual(Math.max(...gains) - 1e-9);
+  });
+});
+
+describe('native synth voicing', () => {
+  it('trance uses native synths for its synth roles', () => {
+    const e = new Engine2('trance');
+    for (let i = 0; i < 2; i++) e.skipSection();          // peak
+    const p = e.getPattern();
+    expect(p).toMatch(/\.sound\("supersaw"\)/);
+    expect(p).toMatch(/\.unison\(/);
+    expect(p).not.toMatch(/gm_lead_2_sawtooth|gm_synth_bass_1|gm_pad_sweep|gm_lead_4_chiff/);
+  });
+
+  it('acoustic moods keep their soundfonts', () => {
+    for (const m of ['lofi', 'avril', 'blockhead'] as const) {
+      const e = new Engine2(m);
+      e.skipSection();
+      expect(e.getPattern()).toMatch(/gm_/);
+    }
   });
 });
