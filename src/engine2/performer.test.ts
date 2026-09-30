@@ -125,3 +125,27 @@ describe('shared bus', () => {
     expect(sawDelay).toBe(true);
   });
 });
+
+describe('drum kits', () => {
+  it('trance uses the TR-909 bank and ducks the pitched bus on the kick', () => {
+    const e = new Engine2('trance');
+    for (let i = 0; i < 2; i++) e.skipSection();
+    const p = e.getPattern();
+    expect(p).toMatch(/\.bank\("RolandTR909"\)/);
+    expect(p).toMatch(/\.duckorbit\(1\)/);
+    expect(p).toMatch(/\.duckdepth\(0\.55\)/);
+  });
+
+  it('lofi snare is nudged late', () => {
+    const e = new Engine2('lofi');
+    for (let i = 0; i < 2; i++) e.skipSection();
+    expect(e.getPattern()).toMatch(/\.nudge\(0\.014\)/);
+  });
+
+  it('ducking is limited to the kick (only one .duckorbit per pulse pattern voice set)', () => {
+    const e = new Engine2('dnb');
+    for (let i = 0; i < 2; i++) e.skipSection();
+    const p = e.getPattern();
+    expect((p.match(/\.duckorbit\(/g) ?? []).length).toBe(1);
+  });
+});

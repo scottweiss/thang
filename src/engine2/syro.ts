@@ -98,6 +98,7 @@ export class SyroComposer implements MoodComposer {
       pulse: {
         kick: {
           sound: 'bd',
+          bank: 'RolandTR808',
           attack: 0.001,
           release: 0.18,
           lpf: 2800,
@@ -106,6 +107,7 @@ export class SyroComposer implements MoodComposer {
         },
         snare: {
           sound: 'sd',
+          bank: 'RolandTR808',
           attack: 0.002,
           release: 0.15,
           lpf: 4200,
@@ -115,6 +117,7 @@ export class SyroComposer implements MoodComposer {
         },
         hat: {
           sound: 'hh',
+          bank: 'RolandTR808',
           attack: 0.001,
           release: 0.04,
           gain: 0.26,
@@ -122,6 +125,7 @@ export class SyroComposer implements MoodComposer {
         },
         perc: {
           sound: 'cp',                    // clap — syro's defining skitter
+          bank: 'RolandTR808',
           attack: 0.001,
           release: 0.12,
           lpf: 5000,

@@ -101,6 +101,7 @@ export class XtalComposer implements MoodComposer {
       pulse: {
         kick: {
           sound: 'bd',
+          bank: 'RolandTR707',
           attack: 0.001,
           release: 0.22,
           lpf: 2400,
@@ -109,6 +110,7 @@ export class XtalComposer implements MoodComposer {
         },
         snare: {
           sound: 'sd',
+          bank: 'RolandTR707',
           attack: 0.002,
           release: 0.15,
           lpf: 3200,
@@ -118,6 +120,7 @@ export class XtalComposer implements MoodComposer {
         },
         hat: {
           sound: 'hh',
+          bank: 'RolandTR707',
           attack: 0.001,
           release: 0.05,
           gain: 0.22,

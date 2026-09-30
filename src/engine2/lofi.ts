@@ -125,6 +125,7 @@ export class LofiComposer implements MoodComposer {
       pulse: {
         kick: {
           sound: 'bd',
+          bank: 'AkaiMPC60',
           attack: 0.001,
           release: 0.25,
           lpf: 2000,
@@ -133,6 +134,8 @@ export class LofiComposer implements MoodComposer {
         },
         snare: {
           sound: 'sd',
+          bank: 'AkaiMPC60',
+          nudge: 0.014,
           attack: 0.002,
           release: 0.18,
           lpf: 3000,
@@ -142,6 +145,8 @@ export class LofiComposer implements MoodComposer {
         },
         hat: {
           sound: 'hh',
+          bank: 'AkaiMPC60',
+          nudge: -0.004,
           attack: 0.001,
           release: 0.05,
           gain: 0.18,

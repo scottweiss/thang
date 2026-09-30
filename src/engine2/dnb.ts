@@ -118,6 +118,8 @@ export class DnbComposer implements MoodComposer {
       pulse: {
         kick: {
           sound: 'bd',
+          bank: 'RolandTR909',
+          duck: 0.3,
           attack: 0.001,
           release: 0.30,
           lpf: 2200,
@@ -126,6 +128,7 @@ export class DnbComposer implements MoodComposer {
         },
         snare: {
           sound: 'sd',
+          bank: 'RolandTR909',
           attack: 0.002,
           release: 0.18,
           lpf: 3800,
@@ -135,6 +138,7 @@ export class DnbComposer implements MoodComposer {
         },
         hat: {
           sound: 'hh',
+          bank: 'RolandTR909',
           attack: 0.001,
           release: 0.04,
           gain: 0.22,
@@ -142,6 +146,7 @@ export class DnbComposer implements MoodComposer {
         },
         perc: {
           sound: 'cp',
+          bank: 'RolandTR909',
           attack: 0.001,
           release: 0.10,
           lpf: 4500,

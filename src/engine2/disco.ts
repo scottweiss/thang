@@ -131,6 +131,8 @@ export class DiscoComposer implements MoodComposer {
       pulse: {
         kick: {
           sound: 'bd',
+          bank: 'LinnDrum',
+          duck: 0.4,
           attack: 0.001,
           release: 0.2,
           lpf: 3000,
@@ -139,6 +141,7 @@ export class DiscoComposer implements MoodComposer {
         },
         snare: {
           sound: 'sd',
+          bank: 'LinnDrum',
           attack: 0.002,
           release: 0.18,
           lpf: 4800,
@@ -149,6 +152,7 @@ export class DiscoComposer implements MoodComposer {
         hat: {
           // Closed hat on quarters — the "chick" half of chick-cha
           sound: 'hh',
+          bank: 'LinnDrum',
           attack: 0.001,
           release: 0.04,
           gain: 0.32,
@@ -157,6 +161,7 @@ export class DiscoComposer implements MoodComposer {
         perc: {
           // Open hat on offbeats — the "cha" half; disco's defining sound
           sound: 'oh',
+          bank: 'LinnDrum',
           attack: 0.001,
           release: 0.22,
           gain: 0.28,

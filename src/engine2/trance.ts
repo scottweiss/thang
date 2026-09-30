@@ -105,6 +105,8 @@ export class TranceComposer implements MoodComposer {
       pulse: {
         kick: {
           sound: 'bd',
+          bank: 'RolandTR909',
+          duck: 0.55,
           attack: 0.001,
           release: 0.25,
           lpf: 3000,
@@ -113,6 +115,7 @@ export class TranceComposer implements MoodComposer {
         },
         snare: {
           sound: 'sd',
+          bank: 'RolandTR909',
           attack: 0.002,
           release: 0.2,
           lpf: 4500,
@@ -122,6 +125,7 @@ export class TranceComposer implements MoodComposer {
         },
         hat: {
           sound: 'hh',
+          bank: 'RolandTR909',
           attack: 0.001,
           release: 0.06,
           gain: 0.30,
@@ -130,6 +134,7 @@ export class TranceComposer implements MoodComposer {
         perc: {
           // Crash cymbal — peak-bar accent for anthemic lift
           sound: 'cr',
+          bank: 'RolandTR909',
           attack: 0.001,
           release: 1.5,
           lpf: 6000,

@@ -115,6 +115,7 @@ export class BlockheadComposer implements MoodComposer {
       pulse: {
         kick: {
           sound: 'bd',
+          bank: 'AkaiMPC60',
           attack: 0.001,
           release: 0.28,
           lpf: 1800,
@@ -123,6 +124,8 @@ export class BlockheadComposer implements MoodComposer {
         },
         snare: {
           sound: 'sd',
+          bank: 'AkaiMPC60',
+          nudge: 0.012,
           attack: 0.002,
           release: 0.20,
           lpf: 2800,
@@ -132,6 +135,8 @@ export class BlockheadComposer implements MoodComposer {
         },
         hat: {
           sound: 'hh',
+          bank: 'AkaiMPC60',
+          nudge: -0.003,
           attack: 0.001,
           release: 0.06,
           gain: 0.16,
@@ -140,6 +145,7 @@ export class BlockheadComposer implements MoodComposer {
         perc: {
           // Rim clicks — ghost-snare skitter, J Dilla trademark
           sound: 'rim',
+          bank: 'AkaiMPC60',
           attack: 0.001,
           release: 0.08,
           lpf: 4000,

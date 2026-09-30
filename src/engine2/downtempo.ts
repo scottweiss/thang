@@ -97,6 +97,7 @@ export class DowntempoComposer implements MoodComposer {
       pulse: {
         kick: {
           sound: 'bd',
+          bank: 'RolandTR808',
           attack: 0.001,
           release: 0.30,
           lpf: 1600,
@@ -105,6 +106,8 @@ export class DowntempoComposer implements MoodComposer {
         },
         snare: {
           sound: 'sd',
+          bank: 'RolandTR808',
+          nudge: 0.012,
           attack: 0.002,
           release: 0.22,
           lpf: 2800,
@@ -114,6 +117,8 @@ export class DowntempoComposer implements MoodComposer {
         },
         hat: {
           sound: 'hh',
+          bank: 'RolandTR808',
+          nudge: -0.004,
           attack: 0.001,
           release: 0.06,
           gain: 0.14,
