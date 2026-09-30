@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   base: '/thang/',
@@ -18,5 +19,11 @@ export default defineConfig({
       '@strudel/core',
       'superdough',
     ],
+  },
+  test: {
+    alias: {
+      '@kabelsalat/web': fileURLToPath(new URL('./src/engine2/test-support/kabelsalat-stub.ts', import.meta.url)),
+    },
+    server: { deps: { inline: [/@strudel\//] } },
   },
 });

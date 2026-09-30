@@ -1,0 +1,44 @@
+/**
+ * Scheduling helpers. One bar = one Strudel cycle.
+ *
+ * Every evaluation sends Strudel a program covering the CURRENT phrase and
+ * the NEXT one, anchored to an absolute cycle with `.late(startCycle)`.
+ * Re-evaluating at a phrase boundary only appends the following phrase; the
+ * events already being played are identical, so nothing restarts.
+ */
+
+const QUANTUM = 1000;
+
+export function quantizeCycle(c: number): number {
+  return Math.round(c * QUANTUM) / QUANTUM;
+}
+
+/** Ignore scheduler readings for this long after (re)start; `now()` is stale until the first tick. */
+const STALE_WINDOW_MS = 250;
+
+export function sanitizeCycle(raw: number, msSinceStart: number): number {
+  if (!Number.isFinite(raw) || raw < 0 || msSinceStart < STALE_WINDOW_MS) return 0;
+  return raw;
+}
+
+export interface ScheduleInput {
+  cps: number;
+  startCycle: number;
+  currentBars: number;
+  current: string;
+  nextBars?: number;
+  next?: string;
+}
+
+export function buildScheduleCode(input: ScheduleInput): string {
+  const sections = [`[${input.currentBars}, ${input.current}]`];
+  if (input.next !== undefined) {
+    sections.push(`[${input.nextBars ?? input.currentBars}, ${input.next}]`);
+  }
+  return [
+    `setCps(${input.cps.toFixed(4)})`,
+    `arrange(`,
+    sections.join(',\n'),
+    `).late(${quantizeCycle(input.startCycle)})`,
+  ].join('\n');
+}
