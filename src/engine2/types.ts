@@ -47,6 +47,31 @@ export interface Instrument {
   pan?: number;
   /** Octave offset — added to the base octave the performer picks for this role */
   octaveOffset?: number;
+  /** Supersaw voice count */
+  unison?: number;
+  /** Stereo spread of unison voices (0-1) */
+  spread?: number;
+  /** Detune of unison voices */
+  detune?: number;
+  /** Filter envelope depth and shape (used with lpf) */
+  lpenv?: number;
+  lpattack?: number;
+  lpdecay?: number;
+  lpsustain?: number;
+  /** Vibrato rate (Hz) and depth */
+  vib?: number;
+  vibmod?: number;
+  /** Waveshaping distortion amount */
+  distort?: number;
+  /** Phaser depth */
+  phaser?: number;
+  /** FM envelope: depth and decay */
+  fmEnv?: number;
+  fmDecay?: number;
+  /** Micro-timing in seconds (positive = late) */
+  nudge?: number;
+  /** Depth (0-1) of per-note velocity accents on grid-rendered roles; omit for the role default */
+  accent?: number;
   /**
    * Voice-leading style for chord rendering. Most pads (Rhodes, halo,
    * polysynth) sound natural with `'free'` voice leading — inversions are

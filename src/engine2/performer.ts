@@ -25,6 +25,7 @@ import {
   type Pitch,
 } from './voice-leading';
 import { applyDynamics, phraseEnvelope } from './dynamics';
+import { accentBar, DEFAULT_ACCENT } from './accent';
 
 /** Clamp to GM soundfont safe range (2-6) */
 function clampOctave(n: number): number {
@@ -32,7 +33,7 @@ function clampOctave(n: number): number {
 }
 
 /** Decorate a note/silence pattern with instrument params. */
-function decorate(pattern: string, inst: Instrument, orbit: number): string {
+function decorate(pattern: string, inst: Instrument, orbit: number, gainPattern?: string): string {
   const parts: string[] = [pattern];
   parts.push(`.sound("${inst.sound}")`);
   if (inst.attack  !== undefined) parts.push(`.attack(${inst.attack})`);
@@ -41,11 +42,25 @@ function decorate(pattern: string, inst: Instrument, orbit: number): string {
   if (inst.release !== undefined) parts.push(`.release(${inst.release})`);
   if (inst.fmIndex !== undefined) parts.push(`.fm(${inst.fmIndex})`);
   if (inst.fmH     !== undefined) parts.push(`.fmh(${inst.fmH})`);
+  if (inst.fmEnv   !== undefined) parts.push(`.fmenv(${inst.fmEnv})`);
+  if (inst.fmDecay !== undefined) parts.push(`.fmdecay(${inst.fmDecay})`);
+  if (inst.unison  !== undefined) parts.push(`.unison(${inst.unison})`);
+  if (inst.spread  !== undefined) parts.push(`.spread(${inst.spread})`);
+  if (inst.detune  !== undefined) parts.push(`.detune(${inst.detune})`);
   if (inst.lpf     !== undefined) parts.push(`.lpf(${Math.round(inst.lpf)})`);
+  if (inst.lpenv   !== undefined) parts.push(`.lpenv(${inst.lpenv})`);
+  if (inst.lpattack  !== undefined) parts.push(`.lpattack(${inst.lpattack})`);
+  if (inst.lpdecay   !== undefined) parts.push(`.lpdecay(${inst.lpdecay})`);
+  if (inst.lpsustain !== undefined) parts.push(`.lpsustain(${inst.lpsustain})`);
+  if (inst.vib     !== undefined) parts.push(`.vib(${inst.vib})`);
+  if (inst.vibmod  !== undefined) parts.push(`.vibmod(${inst.vibmod})`);
+  if (inst.distort !== undefined) parts.push(`.distort(${inst.distort})`);
+  if (inst.phaser  !== undefined) parts.push(`.phaser(${inst.phaser})`);
   if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`);
   if (inst.delay   !== undefined) parts.push(`.delay(${inst.delay.toFixed(3)})`);
-  parts.push(`.gain(${inst.gain.toFixed(3)})`);
+  parts.push(gainPattern !== undefined ? `.gain(${gainPattern})` : `.gain(${inst.gain.toFixed(3)})`);
   if (inst.pan     !== undefined) parts.push(`.pan(${inst.pan})`);
+  if (inst.nudge   !== undefined) parts.push(`.nudge(${inst.nudge})`);
   parts.push(`.orbit(${orbit})`);
   return parts.join('\n  ');
 }
@@ -192,7 +207,9 @@ function renderLead(
   const dynInst = applyDynamics(inst, intensity, phraseEnv, 'lead');
   const baseOct = 4 + (inst.octaveOffset ?? 0);
   const restBar = Array(16).fill('~').join(' ');
+  const accentDepth = inst.accent ?? DEFAULT_ACCENT.lead ?? 0;
   const bars: string[] = [];
+  const gainBars: string[] = [];
   let anchorPitch: Pitch | null = null;
   for (let bar = 0; bar < phrase.bars; bar++) {
     if (phrase.motifSlots[bar]) {
@@ -204,12 +221,18 @@ function renderLead(
         phrase.motif, chordRoot, quality, baseOct, anchorPitch,
       );
       bars.push(`[${stepStr}]`);
+      gainBars.push(`[${accentBar(stepStr, dynInst.gain, accentDepth)}]`);
       if (lastPitch !== null) anchorPitch = lastPitch;
     } else {
       bars.push(`[${restBar}]`);
+      gainBars.push(`[${restBar}]`);
     }
   }
-  return decorate(`note("${bars.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
+  return decorate(
+    `note("${bars.join(' ')}").slow(${phrase.bars})`,
+    dynInst, orbit,
+    `"${gainBars.join(' ')}".slow(${phrase.bars})`,
+  );
 }
 
 /** Render the color voice: a sparse sprinkle of high chord tones. */
@@ -271,7 +294,9 @@ function renderArp(
 ): string {
   const dynInst = applyDynamics(inst, intensity, STABLE_PHRASE_ENV, 'arp');
   const baseOct = 4 + (inst.octaveOffset ?? 0);
+  const accentDepth = inst.accent ?? DEFAULT_ACCENT.arp ?? 0;
   const bars: string[] = [];
+  const gainBars: string[] = [];
   let anchorPitch: Pitch | null = null;
   for (let bar = 0; bar < phrase.bars; bar++) {
     const chordIdx = Math.floor(bar / phrase.barsPerChord);
@@ -280,9 +305,14 @@ function renderArp(
     const chordRoot = scaleNotes[degree % scaleNotes.length];
     const { stepStr, lastPitch } = motifToBar(arpMotif, chordRoot, quality, baseOct, anchorPitch);
     bars.push(`[${stepStr}]`);
+    gainBars.push(`[${accentBar(stepStr, dynInst.gain, accentDepth)}]`);
     if (lastPitch !== null) anchorPitch = lastPitch;
   }
-  return decorate(`note("${bars.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
+  return decorate(
+    `note("${bars.join(' ')}").slow(${phrase.bars})`,
+    dynInst, orbit,
+    `"${gainBars.join(' ')}".slow(${phrase.bars})`,
+  );
 }
 
 /** Decorate a drum sample pattern. Adds .slow(slowBars) when > 1. */
