@@ -414,3 +414,72 @@ describe('engine2', () => {
     });
   });
 });
+
+describe('engine2 cycle clock', () => {
+  it('crosses a phrase boundary exactly at start + bars', () => {
+    const e = new Engine2('lofi');
+    e.beginAt(10);
+    expect(e.syncToCycle(13.9)).toBe(false);
+    expect(e.getPhraseStartCycle()).toBe(10);
+    expect(e.syncToCycle(14)).toBe(true);
+    expect(e.getPhraseStartCycle()).toBe(14);
+  });
+
+  it('advances through several boundaries in one call (throttled timer)', () => {
+    const e = new Engine2('lofi');
+    e.beginAt(0);
+    expect(e.syncToCycle(4 * 9 + 1)).toBe(true);
+    expect(e.getPhraseStartCycle()).toBe(36);
+    expect(e.getPhrasePosition()).toBeCloseTo(1, 5);
+  });
+
+  it('restart at cycle 0 resets phrase timing', () => {
+    const e = new Engine2('lofi');
+    e.beginAt(0);
+    e.syncToCycle(30);
+    e.beginAt(0);
+    expect(e.getPhraseStartCycle()).toBe(0);
+    expect(e.getPhrasePosition()).toBe(0);
+    expect(e.syncToCycle(3.5)).toBe(false);
+  });
+
+  it('never goes backwards if the clock reading is behind the anchor', () => {
+    const e = new Engine2('lofi');
+    e.beginAt(8);
+    expect(e.syncToCycle(2)).toBe(false);
+    expect(e.getPhrasePosition()).toBe(0);
+  });
+
+  it('skipPhrase re-anchors at the current cycle', () => {
+    const e = new Engine2('lofi');
+    e.beginAt(0);
+    e.syncToCycle(2);
+    e.skipPhrase();
+    expect(e.getPhraseStartCycle()).toBe(2);
+    expect(e.getPhrasePosition()).toBe(0);
+  });
+
+  it('skipSection cycles intro->build->peak->breakdown->groove->build', () => {
+    const e = new Engine2('lofi');
+    const seen: string[] = [e.getSectionType()];
+    for (let i = 0; i < 5; i++) { e.skipSection(); seen.push(e.getSectionType()); }
+    expect(seen).toEqual(['intro', 'build', 'peak', 'breakdown', 'groove', 'build']);
+  });
+
+  it('skipPhrase wraps after the last section the same way as skipSection', () => {
+    const e = new Engine2('lofi');
+    for (let i = 0; i < 4; i++) e.skipSection();          // groove
+    const phrases = e.getPiece().sections[4].phrases.length;
+    for (let i = 0; i < phrases; i++) e.skipPhrase();
+    expect(e.getSectionType()).toBe('build');
+  });
+
+  it('scheduled code anchors to the start cycle and carries the tempo', () => {
+    const e = new Engine2('trance');
+    e.beginAt(12);
+    const code = e.getScheduledCode();
+    expect(code).toContain(`setCps(${(e.getTempo() / 240).toFixed(4)})`);
+    expect(code).toContain('arrange(');
+    expect(code).toContain('.late(12)');
+  });
+});

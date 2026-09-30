@@ -28,6 +28,7 @@ import { SyroComposer } from './syro';
 import { DnbComposer } from './dnb';
 import { renderPhrase } from './performer';
 import { developMotif, pickVariant } from './motif-development';
+import { buildScheduleCode, quantizeCycle } from './schedule';
 
 const SECTION_ORDER: SectionType[] = ['intro', 'build', 'peak', 'breakdown', 'groove'];
 
@@ -193,6 +194,8 @@ export class Engine2 {
   private cachedPattern: string | null = null;
   /** Fractional bars elapsed since the current phrase began */
   private phraseBarsElapsed = 0;
+  /** Absolute scheduler cycle at which the current phrase began */
+  private phraseStartCycle = 0;
   /**
    * Mood's arp motif if it supplies one. Picked once per piece (not per
    * phrase) so the arp character is consistent across the whole piece.
@@ -267,8 +270,14 @@ export class Engine2 {
    */
   getPattern(): string {
     if (this.cachedPattern !== null) return this.cachedPattern;
-    const section = this.piece.sections[this.piece.currentSectionIdx];
-    const phrase = section.phrases[this.piece.currentPhraseIdx];
+    this.cachedPattern = this.renderAt(this.piece.currentSectionIdx, this.piece.currentPhraseIdx);
+    return this.cachedPattern;
+  }
+
+  /** Render any (section, phrase) of the piece as a Strudel pattern string. Pure. */
+  private renderAt(sectionIdx: number, phraseIdx: number): string {
+    const section = this.piece.sections[sectionIdx];
+    const phrase = section.phrases[phraseIdx];
     const fullVoicing = this.piece.voicing;
     const activeVoicing: typeof fullVoicing = {};
     for (const [role, inst] of Object.entries(fullVoicing) as [keyof typeof fullVoicing, any][]) {
@@ -276,8 +285,7 @@ export class Engine2 {
         activeVoicing[role] = inst;
       }
     }
-    const isLastPhraseInSection = this.piece.currentPhraseIdx === section.phrases.length - 1;
-    this.cachedPattern = renderPhrase(
+    return renderPhrase(
       phrase,
       this.piece.key.root,
       this.piece.key.scaleType as any,
@@ -285,73 +293,104 @@ export class Engine2 {
       {
         sectionType: section.type,
         sectionIntensity: section.shape.intensity,
-        phraseIdx: this.piece.currentPhraseIdx,
+        phraseIdx,
         phrasesInSection: section.phrases.length,
-        isLastPhraseInSection,
+        isLastPhraseInSection: phraseIdx === section.phrases.length - 1,
         arpMotif: this.arpMotif,
       },
     );
-    return this.cachedPattern;
+  }
+
+  /** Anchor the current phrase's start to an absolute scheduler cycle. */
+  beginAt(cycle: number): void {
+    this.phraseStartCycle = quantizeCycle(cycle);
+    this.phraseBarsElapsed = 0;
+  }
+
+  getPhraseStartCycle(): number {
+    return this.phraseStartCycle;
+  }
+
+  private currentPhrase(): Phrase {
+    return this.piece.sections[this.piece.currentSectionIdx].phrases[this.piece.currentPhraseIdx];
+  }
+
+  /** Pure: the (section, phrase) position that follows the given one. */
+  private nextPosition(sectionIdx: number, phraseIdx: number): { sectionIdx: number; phraseIdx: number } {
+    const section = this.piece.sections[sectionIdx];
+    if (phraseIdx + 1 < section.phrases.length) return { sectionIdx, phraseIdx: phraseIdx + 1 };
+    let next = sectionIdx + 1;
+    if (next >= this.piece.sections.length) {
+      // After the final section, cycle back to build — intro plays once.
+      const buildIdx = this.piece.sections.findIndex(s => s.type === 'build');
+      next = buildIdx >= 0 ? buildIdx : 1;
+    }
+    return { sectionIdx: next, phraseIdx: 0 };
+  }
+
+  private stepForward(): void {
+    const n = this.nextPosition(this.piece.currentSectionIdx, this.piece.currentPhraseIdx);
+    this.piece.currentSectionIdx = n.sectionIdx;
+    this.piece.currentPhraseIdx = n.phraseIdx;
   }
 
   /**
-   * Advance the piece by `dtSeconds` of elapsed wall-clock time. Returns
-   * true if the phrase changed (the runtime should re-evaluate Strudel).
+   * Bring the engine's position in line with the scheduler's cycle clock.
+   * Returns true if at least one phrase boundary was crossed.
    */
-  advance(dtSeconds: number): boolean {
-    const barDurationSec = (60 / this.piece.tempo) * 4;
-    this.phraseBarsElapsed += dtSeconds / barDurationSec;
-
+  syncToCycle(cycle: number): boolean {
+    this.phraseBarsElapsed = Math.max(0, cycle - this.phraseStartCycle);
     let crossed = false;
-    while (true) {
-      const section = this.piece.sections[this.piece.currentSectionIdx];
-      const currentPhrase = section.phrases[this.piece.currentPhraseIdx];
-      if (this.phraseBarsElapsed < currentPhrase.bars) break;
-
-      this.phraseBarsElapsed -= currentPhrase.bars;
-      this.piece.currentPhraseIdx++;
+    for (;;) {
+      const bars = this.currentPhrase().bars;
+      if (this.phraseBarsElapsed < bars) break;
+      this.phraseStartCycle = quantizeCycle(this.phraseStartCycle + bars);
+      this.phraseBarsElapsed = Math.max(0, cycle - this.phraseStartCycle);
+      this.stepForward();
       crossed = true;
-
-      if (this.piece.currentPhraseIdx >= section.phrases.length) {
-        this.piece.currentPhraseIdx = 0;
-        this.piece.currentSectionIdx++;
-        if (this.piece.currentSectionIdx >= this.piece.sections.length) {
-          // After the final section, cycle back to build — intro plays once.
-          const buildIdx = this.piece.sections.findIndex(s => s.type === 'build');
-          this.piece.currentSectionIdx = buildIdx >= 0 ? buildIdx : 1;
-        }
-      }
     }
-
     if (crossed) this.cachedPattern = null;
     return crossed;
   }
 
-  /** Skip to the start of the next phrase (UI shortcut). */
-  skipPhrase(): void {
-    const section = this.piece.sections[this.piece.currentSectionIdx];
-    this.phraseBarsElapsed = 0;
-    this.piece.currentPhraseIdx++;
-    if (this.piece.currentPhraseIdx >= section.phrases.length) {
-      this.piece.currentPhraseIdx = 0;
-      this.piece.currentSectionIdx = (this.piece.currentSectionIdx + 1) % this.piece.sections.length;
-      if (this.piece.currentSectionIdx === 0) {
-        const buildIdx = this.piece.sections.findIndex(s => s.type === 'build');
-        this.piece.currentSectionIdx = buildIdx >= 0 ? buildIdx : 0;
-      }
-    }
+  /** Current + next phrase as one Strudel program anchored at phraseStartCycle. */
+  getScheduledCode(): string {
+    const { currentSectionIdx: s, currentPhraseIdx: p } = this.piece;
+    const n = this.nextPosition(s, p);
+    return buildScheduleCode({
+      cps: this.piece.tempo / 240,
+      startCycle: this.phraseStartCycle,
+      currentBars: this.currentPhrase().bars,
+      current: this.getPattern(),
+      nextBars: this.piece.sections[n.sectionIdx].phrases[n.phraseIdx].bars,
+      next: this.renderAt(n.sectionIdx, n.phraseIdx),
+    });
+  }
+
+  /**
+   * Advance the piece by `dtSeconds` of elapsed wall-clock time. Returns
+   * true if the phrase changed. Kept for tests and non-audio callers; the
+   * runtime uses syncToCycle() with the scheduler's clock.
+   */
+  advance(dtSeconds: number): boolean {
+    const barDurationSec = (60 / this.piece.tempo) * 4;
+    return this.syncToCycle(this.phraseStartCycle + this.phraseBarsElapsed + dtSeconds / barDurationSec);
+  }
+
+  /** Skip to the start of the next phrase. The new phrase begins at `atCycle` (default: now). */
+  skipPhrase(atCycle: number = this.phraseStartCycle + this.phraseBarsElapsed): void {
+    this.stepForward();
+    this.beginAt(atCycle);
     this.cachedPattern = null;
   }
 
-  /** Skip to the next section's first phrase (UI shortcut). */
-  skipSection(): void {
-    this.phraseBarsElapsed = 0;
+  /** Skip to the next section's first phrase. The new phrase begins at `atCycle` (default: now). */
+  skipSection(atCycle: number = this.phraseStartCycle + this.phraseBarsElapsed): void {
+    const lastIdx = this.piece.sections[this.piece.currentSectionIdx].phrases.length - 1;
+    const n = this.nextPosition(this.piece.currentSectionIdx, lastIdx);
+    this.piece.currentSectionIdx = n.sectionIdx;
     this.piece.currentPhraseIdx = 0;
-    this.piece.currentSectionIdx++;
-    if (this.piece.currentSectionIdx >= this.piece.sections.length) {
-      const buildIdx = this.piece.sections.findIndex(s => s.type === 'build');
-      this.piece.currentSectionIdx = buildIdx >= 0 ? buildIdx : 1;
-    }
+    this.beginAt(atCycle);
     this.cachedPattern = null;
   }
 
@@ -360,6 +399,6 @@ export class Engine2 {
     this.piece = buildPiece(this.composer);
     this.arpMotif = this.composer.buildArp?.(this.piece.key.scaleType as any);
     this.cachedPattern = null;
-    this.phraseBarsElapsed = 0;
+    this.beginAt(0);
   }
 }
