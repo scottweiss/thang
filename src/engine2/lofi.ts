@@ -8,7 +8,7 @@
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
 function pick<T>(arr: readonly T[]): T {
@@ -49,6 +49,10 @@ export class LofiComposer implements MoodComposer {
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     return pickLofiKey();
+  }
+
+  swing(): Swing | null {
+    return { amount: 0.12, slicesPerBar: 4 };
   }
 
   pickTempo(): number {

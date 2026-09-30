@@ -169,6 +169,7 @@ function buildPiece(composer: MoodComposer): Piece {
     currentSectionIdx: 0,
     currentPhraseIdx: 0,
     moodName: composer.name,
+    swing: composer.swing?.() ?? undefined,
   };
 }
 
@@ -297,6 +298,7 @@ export class Engine2 {
         phrasesInSection: section.phrases.length,
         isLastPhraseInSection: phraseIdx === section.phrases.length - 1,
         arpMotif: this.arpMotif,
+        swing: this.piece.swing,
       },
     );
   }

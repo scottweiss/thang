@@ -5,7 +5,7 @@
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Swing } from './types';
 
 export interface Progression {
   /** One entry per `barsPerChord` bars */
@@ -79,4 +79,7 @@ export interface MoodComposer {
    * performer uses a default 16th-note 1-3-5-3 cascade.
    */
   buildArp?(scaleType: ScaleType): Motif;
+
+  /** Optional swing feel for the whole piece; omit or return null for straight time. */
+  swing?(): Swing | null;
 }

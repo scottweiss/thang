@@ -7,7 +7,7 @@
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
 
@@ -37,6 +37,10 @@ export class DowntempoComposer implements MoodComposer {
     const root = pick(DOWNTEMPO_ROOTS);
     const scaleType: ScaleType = Math.random() < 0.70 ? 'minor' : 'major';
     return { root, scaleType };
+  }
+
+  swing(): Swing | null {
+    return { amount: 0.1, slicesPerBar: 4 };
   }
 
   pickTempo(): number {

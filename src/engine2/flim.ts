@@ -7,7 +7,7 @@
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType } from './types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
 
@@ -37,6 +37,10 @@ export class FlimComposer implements MoodComposer {
     const root = pick(FLIM_ROOTS);
     const scaleType: ScaleType = Math.random() < 0.70 ? 'major' : 'lydian';
     return { root, scaleType };
+  }
+
+  swing(): Swing | null {
+    return { amount: 0.08, slicesPerBar: 4 };
   }
 
   pickTempo(): number {

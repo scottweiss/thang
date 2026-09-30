@@ -17,7 +17,7 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import { getScaleNotes, noteIndex, noteFromIndex } from '../theory/scales';
 import type {
   Phrase, Voicing, Instrument, Motif, PulseVoicing, PulsePattern,
-  SectionType, Role,
+  SectionType, Role, Swing,
 } from './types';
 import { CHORD_INTERVALS } from './chord-intervals';
 import {
@@ -394,6 +394,8 @@ export interface PerformerContext {
   isLastPhraseInSection: boolean;
   /** Optional mood-specific arp motif; if undefined the performer uses DEFAULT_ARP */
   arpMotif?: Motif;
+  /** Optional swing feel applied to the whole stack */
+  swing?: Swing;
 }
 
 /**
@@ -428,6 +430,6 @@ export function renderPhrase(
     if (code) { layers.push(code); orbit += orbitsUsed; }
   }
   if (layers.length === 0) return 'silence';
-  if (layers.length === 1) return layers[0];
-  return `stack(\n${layers.join(',\n')}\n)`;
+  const body = layers.length === 1 ? layers[0] : `stack(\n${layers.join(',\n')}\n)`;
+  return ctx.swing ? `${body}.swingBy(${ctx.swing.amount}, ${ctx.swing.slicesPerBar})` : body;
 }

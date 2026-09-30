@@ -191,6 +191,12 @@ export interface Section {
   baseMotif: Motif;
 }
 
+/** Swing feel: `slicesPerBar` 4 swings eighth notes, 8 swings sixteenths. */
+export interface Swing {
+  amount: number;
+  slicesPerBar: number;
+}
+
 export interface Piece {
   key: { root: NoteName; scaleType: ScaleType };
   tempo: number;           // BPM
@@ -201,4 +207,6 @@ export interface Piece {
   currentPhraseIdx: number;
   /** Pieces evolve — keep the MoodComposer around for new sections/phrases */
   moodName: string;
+  /** Optional swing feel applied to the whole rendered phrase */
+  swing?: Swing;
 }

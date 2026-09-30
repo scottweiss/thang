@@ -8,7 +8,7 @@
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
 
@@ -41,6 +41,10 @@ export class XtalComposer implements MoodComposer {
     const r = Math.random();
     const scaleType: ScaleType = r < 0.45 ? 'mixolydian' : r < 0.80 ? 'lydian' : 'major';
     return { root, scaleType };
+  }
+
+  swing(): Swing | null {
+    return { amount: 0.05, slicesPerBar: 8 };
   }
 
   pickTempo(): number {

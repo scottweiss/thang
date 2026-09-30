@@ -7,7 +7,7 @@
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 
 function pick<T>(arr: readonly T[]): T {
@@ -38,6 +38,10 @@ export class BlockheadComposer implements MoodComposer {
     const r = Math.random();
     const scaleType: ScaleType = r < 0.50 ? 'dorian' : r < 0.85 ? 'minor' : 'major';
     return { root, scaleType };
+  }
+
+  swing(): Swing | null {
+    return { amount: 0.15, slicesPerBar: 4 };
   }
 
   pickTempo(): number {

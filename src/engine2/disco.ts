@@ -8,7 +8,7 @@
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
 
@@ -40,6 +40,10 @@ export class DiscoComposer implements MoodComposer {
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     return { root: pick(DISCO_ROOTS), scaleType: 'major' };
+  }
+
+  swing(): Swing | null {
+    return { amount: 0.06, slicesPerBar: 8 };
   }
 
   pickTempo(): number {

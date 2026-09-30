@@ -70,3 +70,26 @@ describe('native synth voicing', () => {
     }
   });
 });
+
+describe('swing', () => {
+  it('lofi applies swing to the whole stack', () => {
+    const e = new Engine2('lofi');
+    e.skipSection(); e.skipSection();
+    expect(e.getPattern()).toMatch(/\)\.swingBy\(0\.12, 4\)\s*$/);
+  });
+
+  it('trance is straight', () => {
+    const e = new Engine2('trance');
+    e.skipSection(); e.skipSection();
+    expect(e.getPattern()).not.toMatch(/swingBy/);
+  });
+
+  it('swung output still evaluates and moves offbeat onsets later', async () => {
+    const e = new Engine2('lofi');
+    e.skipSection(); e.skipSection();
+    const p = await evalPattern(e.getPattern());
+    const begins = onsets(p, 0, 1).map((h: any) => h.begin);
+    // an unswung 16-step grid only has onsets on multiples of 1/16
+    expect(begins.some((b: number) => Math.abs(b * 16 - Math.round(b * 16)) > 1e-6)).toBe(true);
+  });
+});
