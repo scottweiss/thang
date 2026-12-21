@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { Engine2, ENGINE2_MOODS } from './engine';
+import { decodeTake, encodeTake, fromTake, takeOf } from './take';
+import { DRUM_KITS, PATCHES, patchVoicing } from './patches';
+import { gainFor } from './mix';
+import gm from '@strudel/soundfonts/gm.mjs';
+import samples from '../strudel/kits.json';
+
+describe('playback links and saved takes', () => {
+  it.each(ENGINE2_MOODS)('can reconstruct a later %s passage, its tuning and its mix', mood => {
+    const engine = new Engine2(mood, 0, 37);
+    const take = takeOf(engine, { levels: { bass: 0, chord: 137 }, muted: ['bass'], solo: 'chord' },
+      { chord: 'piano', pulse: 'LinnDrum' });
+    take.tempo = 143;
+    take.swing = 0.25;
+    take.root = 'C#';
+    const code = encodeTake(take);
+    const restored = decodeTake('#' + code);
+    expect(restored).toEqual(take);
+    expect(encodeTake(restored!)).toEqual(code);
+    expect(fromTake(restored!).renderAt(2, 1)).toEqual(fromTake(take).renderAt(2, 1));
+    expect(gainFor(restored!.mix, 'chord')).toBe(1.37);
+    expect(gainFor(restored!.mix, 'bass')).toBe(0);
+  });
+
+  const sample = 'v=1&m=trance&s=123&k=F&t=132&w=0';
+  it('drops unknown instrument names, kits, solos and out-of-bounds faders', () => {
+    const take = decodeTake(sample + '&p_bass=constructor&p_pulse=__proto__&pad=999&solo=tuba&p_pad=arbitrary()');
+    expect(take).toEqual(decodeTake(sample));
+  });
+
+  it('rejects corrupt or ambiguous required fields and nonfinite numbers', () => {
+    for (const replacement of ['v=2', 'm=other', 's=abc', 's=-1', 's=4294967296', 's=1.2', 's= ', 's=1e3',
+      't=Infinity', 't=49', 't=201', 't=', 'k=H', 'w=-1', 'w=', 'w=40']) {
+      expect(decodeTake(sample.replace(new RegExp(replacement[0] + '=[^&]+'), replacement)), replacement).toBeNull();
+    }
+    expect(decodeTake(sample + '&g=NaN')).toBeNull();
+    expect(decodeTake(sample + '&g=1&g=2')).toBeNull();
+    expect(decodeTake(sample + '&' + 'x'.repeat(900))).toBeNull();
+  });
+
+  it('replaces a whole kit without mutating the groove, dynamics or original', () => {
+    const original = new Engine2('trance', 23).getPiece().voicing;
+    const updated = patchVoicing(original, { pulse: 'AkaiMPC60', lead: 'piano' });
+    expect(updated.pulse?.kick).toEqual({ ...original.pulse?.kick, bank: 'AkaiMPC60' });
+    expect(updated.pulse?.snare?.layer).toEqual(original.pulse?.snare?.layer);
+    expect(updated.pulse?.hat?.bank).toBe('AkaiMPC60');
+    expect(original.pulse?.kick?.bank).toBe('RolandTR909');
+    expect(updated.lead?.sound).toBe('gm_piano');
+    expect(updated.lead?.pan).toBe(original.lead?.pan);
+    expect(updated.lead?.distort).toBeUndefined();
+    expect(patchVoicing(original, {})).toEqual(original);
+  });
+
+  it('only offers GM sounds and drum samples that have known sources', () => {
+    const voices = ENGINE2_MOODS.map(mood => new Engine2(mood, 0).getPiece().voicing);
+    const pitched = voices.flatMap(({ pulse, ...parts }) => Object.values(parts));
+    for (const { sound } of [...pitched, ...Object.values(PATCHES).map(p => p.params)]) {
+      if (sound.startsWith('gm_')) expect(gm[sound]?.[0], sound).toBeTruthy();
+    }
+    for (const bank of Object.keys(DRUM_KITS)) {
+      for (const voicing of voices) {
+        for (const drum of Object.values(voicing.pulse ?? {})) {
+          for (const sound of [drum.sound, drum.layer?.sound].filter(Boolean)) {
+            expect(samples).toHaveProperty(`${bank}_${sound}`);
+          }
+        }
+      }
+    }
+  });
+});

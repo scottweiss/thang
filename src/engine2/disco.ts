@@ -11,10 +11,7 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 const DISCO_ROOTS: readonly NoteName[] = ['C', 'D', 'E', 'F', 'G', 'A', 'Bb'];
 
@@ -33,13 +30,15 @@ const DISCO_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 2, 5, 4], qualities: ['maj7', 'min7', 'min7', 'dom7'], barsPerChord: 1 },
   // Im9-bIII7 vamp — Bee Gees / Gibb-brothers minor disco
   { degrees: [0, 2],       qualities: ['min9', 'maj7'],                 barsPerChord: 2 },
+  { degrees: [3, 2, 5, 1], qualities: ['maj7', 'min7', 'dom7', 'min9'], barsPerChord: 1 },
+  { degrees: [5, 1, 4, 0], qualities: ['min7', 'dom7', 'dom7', 'maj7'], barsPerChord: 1 },
 ];
 
-export class DiscoComposer implements MoodComposer {
-  name = 'disco';
+export class DiscoComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'disco';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    return { root: pick(DISCO_ROOTS), scaleType: 'major' };
+    return { root: this.pick(DISCO_ROOTS), scaleType: 'major' };
   }
 
   swing(): Swing | null {
@@ -47,12 +46,13 @@ export class DiscoComposer implements MoodComposer {
   }
 
   pickTempo(): number {
-    return 112 + Math.random() * 13;  // 112-125 BPM
+    return 112 + this.random() * 13;  // 112-125 BPM
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
+        groove: 'octaves',
         sound: 'gm_slap_bass_1',
         attack: 0.003,
         decay: 0.18,
@@ -64,13 +64,14 @@ export class DiscoComposer implements MoodComposer {
         octaveOffset: -2,
       },
       chord: {
+        groove: 'stabs',
         sound: 'gm_brass_section',
         attack: 0.02,
         decay: 0.4,
         sustain: 0.3,
         release: 0.35,
         lpf: 3000,
-        gain: 0.22,
+        gain: 0.19,
         room: 0.2,
         pan: 0.5,
         octaveOffset: -1,
@@ -85,10 +86,15 @@ export class DiscoComposer implements MoodComposer {
         lpf: 3200,
         gain: 0.18,
         room: 0.15,
-        pan: 0.55,
+        pan: 0.67,
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[8, 8, 2], [24, 8, 1], [48, 16, 2]],
+          [[16, 16, 1], [40, 8, 0], [56, 8, 2]],
+          [[4, 12, 1], [32, 16, 2], [52, 12, 1]],
+        ],
         // String pad swells between the brass stabs
         sound: 'gm_string_ensemble_1',
         attack: 0.8,
@@ -109,7 +115,7 @@ export class DiscoComposer implements MoodComposer {
         lpf: 2400,
         gain: 0.10,
         room: 0.45,
-        pan: 0.48,
+        pan: 0.41,
         octaveOffset: -1,
         voiceLeading: 'rooted',
       } satisfies Instrument,
@@ -136,7 +142,7 @@ export class DiscoComposer implements MoodComposer {
           attack: 0.001,
           release: 0.2,
           lpf: 3000,
-          gain: 0.80,
+          gain: 0.58,
           pan: 0.5,
         },
         snare: {
@@ -145,7 +151,7 @@ export class DiscoComposer implements MoodComposer {
           attack: 0.002,
           release: 0.18,
           lpf: 4800,
-          gain: 0.42,
+          gain: 0.34,
           pan: 0.5,
           room: 0.18,
         },
@@ -155,8 +161,8 @@ export class DiscoComposer implements MoodComposer {
           bank: 'LinnDrum',
           attack: 0.001,
           release: 0.04,
-          gain: 0.32,
-          pan: 0.55,
+          gain: 0.2,
+          pan: 0.6,
         },
         perc: {
           // Open hat on offbeats — the "cha" half; disco's defining sound
@@ -164,15 +170,15 @@ export class DiscoComposer implements MoodComposer {
           bank: 'LinnDrum',
           attack: 0.001,
           release: 0.22,
-          gain: 0.28,
-          pan: 0.52,
+          gain: 0.21,
+          pan: 0.38,
         },
       },
     };
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(DISCO_PROGRESSIONS);
+    return this.pick(DISCO_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -186,7 +192,7 @@ export class DiscoComposer implements MoodComposer {
       [0, 3, 2, 1],        // 1-7-5-3 descending 7th arp (jazz-funk)
       [0, 4, 2, 1],        // 1-root+oct-5-3 with octave leap
     ];
-    const pitches = pick(hooks);
+    const pitches = this.pick(hooks);
     // Eighth notes — snappy and on-time
     const rhythm = pitches.map(() => 0.5);
     return { pitches: [...pitches], rhythm, length: pitches.length * 0.5 };
@@ -196,7 +202,7 @@ export class DiscoComposer implements MoodComposer {
     // 16-step Alberti-flavoured pattern — 0-2-1-2 (root-fifth-third-fifth)
     // gives the bouncy "I Feel Love" feel without locking into a single
     // arpeggio shape. Auto-conforms to whichever 7th-chord is sounding.
-    const cycle = [0, 2, 1, 2];
+    const cycle = this.pick([[0, 2, 1, 2], [0, 2, 3, 2], [0, 3, 1, 2]]);
     const pitches = Array(16).fill(0).map((_, i) => cycle[i % cycle.length]);
     return { pitches, rhythm: pitches.map(() => 0.25), length: 4 };
   }
@@ -247,9 +253,13 @@ export class DiscoComposer implements MoodComposer {
       },
       // Disco fill: keep the four-on-floor + open hat going (those ARE
       // disco), only intensify the snare on beat 4.
+      answer: this.pick([
+        { hat: 'hh ~ hh hh hh ~ hh ~' },
+        { hat: 'hh hh ~ hh hh ~ hh hh' },
+      ]),
       fill: {
         kick:  'bd bd bd bd',
-        snare: '~ sd ~ sd sd sd sd sd',
+        snare: '~ ~ ~ ~ sd ~ ~ ~ ~ ~ ~ ~ sd sd sd sd',
         hat:   'hh ~ hh ~ hh ~ hh ~',
         perc:  '~ oh ~ oh ~ oh ~ oh',
       },

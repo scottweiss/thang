@@ -35,9 +35,10 @@ describe('buildScheduleCode', () => {
     expect(hits).toEqual([[2.5, 'c3'], [6.5, 'e3']]);
   });
 
-  it('carries the tempo', () => {
-    const code = buildScheduleCode({ cps: 0.6, startCycle: 0, currentBars: 4, current: 'silence' });
-    expect(code).toContain('setCps(0.6000)');
+  it.each([144, 82, 125])('keeps live tempo at exactly %i BPM, including after phrase changes', bpm => {
+    const cps = bpm / 240;
+    const code = buildScheduleCode({ cps, startCycle: 0, currentBars: 4, current: 'silence' });
+    expect(code).toContain(`setCps(${cps})`);
   });
 
   it('evaluates when a section has no active roles (silence)', async () => {

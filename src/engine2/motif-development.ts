@@ -24,19 +24,15 @@ export type MotifVariant = 'identity' | 'sequence' | 'fragment' | 'augment' | 'i
  *
  *   phrase 0           → identity
  *   phrase 1           → sequence
- *   phrase 2           → fragment or augment (alternates)
+ *   phrase 2           → fragment, augment or invert the hook
  *   final phrase       → recap (identity, harmonically resolved)
- *   middle of long sec → invert (introduces variety)
  */
-export function pickVariant(phraseIdx: number, phrasesInSection: number): MotifVariant {
-  if (phrasesInSection <= 1) return 'identity';
-  const isLast = phraseIdx === phrasesInSection - 1;
-  if (isLast) return 'recap';
+export function pickVariant(phraseIdx: number, phrasesInSection: number, detail = 0): MotifVariant {
   if (phraseIdx === 0) return 'identity';
+  if (phraseIdx === phrasesInSection - 1) return 'recap';
   if (phraseIdx === 1) return 'sequence';
-  if (phraseIdx === 2) return phrasesInSection >= 5 ? 'invert' : 'fragment';
-  // Beyond phrase 3, alternate fragment/augment for variety.
-  return phraseIdx % 2 === 0 ? 'augment' : 'fragment';
+  // Use different bits than the reply and arp so these decisions can vary independently.
+  return (['fragment', 'augment', 'invert'] as const)[(detail >>> 16) % 3];
 }
 
 export function developMotif(base: Motif, variant: MotifVariant): Motif {

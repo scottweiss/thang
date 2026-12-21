@@ -10,10 +10,7 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 const FLIM_ROOTS: readonly NoteName[] = ['C', 'D', 'F', 'G', 'A', 'Bb'];
 
@@ -28,14 +25,16 @@ const FLIM_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 2, 3, 4], qualities: ['add9', 'min', 'maj', 'maj'], barsPerChord: 1 },
   // I-V-vi-iii (pachelbel-ish)
   { degrees: [0, 4, 5, 2], qualities: ['maj',  'maj', 'min', 'min'], barsPerChord: 1 },
+  { degrees: [5, 1, 4, 0], qualities: ['min7', 'maj', 'sus4', 'add9'], barsPerChord: 1 },
+  { degrees: [1, 4, 0, 5], qualities: ['maj', 'add9', 'add9', 'min7'], barsPerChord: 1 },
 ];
 
-export class FlimComposer implements MoodComposer {
-  name = 'flim';
+export class FlimComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'flim';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    const root = pick(FLIM_ROOTS);
-    const scaleType: ScaleType = Math.random() < 0.70 ? 'major' : 'lydian';
+    const root = this.pick(FLIM_ROOTS);
+    const scaleType: ScaleType = this.random() < 0.70 ? 'major' : 'lydian';
     return { root, scaleType };
   }
 
@@ -44,7 +43,7 @@ export class FlimComposer implements MoodComposer {
   }
 
   pickTempo(): number {
-    return 66 + Math.random() * 14;  // 66-80 BPM
+    return 66 + this.random() * 14;  // 66-80 BPM
   }
 
   pickVoicing(): Voicing {
@@ -56,7 +55,7 @@ export class FlimComposer implements MoodComposer {
         sustain: 0.6,
         release: 1.5,
         lpf: 500,
-        gain: 0.22,
+        gain: 0.245,
         pan: 0.5,
         octaveOffset: -2,
       },
@@ -65,7 +64,7 @@ export class FlimComposer implements MoodComposer {
         attack: 0.9,
         release: 2.5,
         lpf: 2000,
-        gain: 0.14,
+        gain: 0.16,
         room: 0.5,
         pan: 0.5,
         octaveOffset: -1,
@@ -79,25 +78,38 @@ export class FlimComposer implements MoodComposer {
         lpf: 3400,
         gain: 0.18,
         room: 0.55,
-        pan: 0.53,
+        pan: 0.62,
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[10, 2, 1], [12, 4, 2], [44, 4, 1]],
+          [[16, 6, 2], [28, 4, 1], [56, 4, 0]],
+          [[8, 4, 2], [22, 4, 0], [42, 2, 1], [46, 2, 2]],
+        ],
         sound: 'gm_celesta',
         attack: 0.005,
         release: 1.6,
         lpf: 3800,
         gain: 0.07,
         room: 0.65,
-        pan: 0.47,
+        pan: 0.35,
         octaveOffset: 1,
       },
-      // no pulse — flim is drumless
+      arp: {
+        sound: 'gm_orchestral_harp', attack: 0.005, decay: 0.7, sustain: 0.2,
+        release: 1.1, lpf: 3000, gain: 0.135, room: 0.5, pan: 0.32, octaveOffset: 0,
+      },
     };
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(FLIM_PROGRESSIONS);
+    return this.pick(FLIM_PROGRESSIONS);
+  }
+
+  buildArp(): Motif {
+    // A three-note rocking figure leaves the second half of each bar open.
+    return { pitches: this.pick([[0, 2, 1], [1, 0, 2], [0, 1, 3]]), rhythm: [0.75, 0.75, 0.5], length: 2 };
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -110,7 +122,7 @@ export class FlimComposer implements MoodComposer {
       { pitches: [1, 2, 1, 0],    rhythm: [0.5, 0.5, 1.0, 1.0] },      // 3-5-3-1 lullaby
       { pitches: [0, 2, 3, 2],    rhythm: [0.5, 0.5, 1.0, 1.0] },      // 1-5-root+oct-5
     ];
-    const cell = pick(cellPool);
+    const cell = this.pick(cellPool);
     return { pitches: [...cell.pitches], rhythm: [...cell.rhythm], length: cell.rhythm.reduce((a, b) => a + b, 0) };
   }
 
@@ -120,9 +132,9 @@ export class FlimComposer implements MoodComposer {
       case 'intro':
         return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                 intensity: 0.25 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                 intensity: 0.35 };
+        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'arp']),          intensity: 0.35 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color']),         intensity: 0.55 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'arp']),         intensity: 0.55 };
       case 'breakdown':
         return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                 intensity: 0.30 };
       case 'groove':

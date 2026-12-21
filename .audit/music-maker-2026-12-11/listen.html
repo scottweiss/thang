@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Endless · thang</title>
+<style>
+@font-face{font-family:Space;src:url(../../docs/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2) format('woff2');font-weight:300 700}
+@font-face{font-family:Plex;src:url(../../docs/assets/ibm-plex-mono-latin-500-normal-DCk7SIos.woff2) format('woff2');font-weight:500}
+:root{color-scheme:dark;--a:#ff8556;--txt:#f9f6f1;--muted:#b2b0b8;--line:#ffffff18}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:0 28px 32px;width:min(100%,1120px);background:#101012;color:var(--txt);font:500 15px/1.4 Space,system-ui,sans-serif}
+header,nav,button,a,footer,.chapter,.info{display:flex;gap:14px;align-items:center}
+header{justify-content:space-between;min-height:94px}
+h1{margin:0;font-size:34px;letter-spacing:-.07em;display:flex;align-items:center;gap:12px}
+h1 svg{width:36px;stroke:var(--a)}
+button,a{color:inherit;font:inherit;text-decoration:none;background:none;padding:0;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible,audio:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+header a,footer a{font-size:14px}
+header a{padding:10px 14px;border:1px solid var(--line);border-radius:9px;background:#ffffff08}
+header a svg,footer svg{width:16px;height:16px}
+main{display:grid;grid-template-columns:minmax(310px,.89fr) 1.11fr;gap:6%}
+.cover{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:17px;box-shadow:0 12px 56px #0003}
+audio{width:100%;margin:16px 0 8px;accent-color:var(--a)}
+p{color:var(--muted);margin:6px 0 0;max-width:50ch;line-height:1.56}
+nav{height:47px;gap:28px;border-bottom:1px solid var(--line);margin-bottom:8px}
+nav button{color:var(--muted);font-size:18px;letter-spacing:-.04em;height:100%;border-bottom:2px solid transparent}
+nav button[aria-pressed=true]{color:var(--txt);border-color:var(--a)}
+.chapter{border-radius:10px;gap:2px;padding:0 5px 0 9px;height:clamp(45px,5.8vh,63px)}
+.chapter button{flex:1;height:100%;text-align:left;min-width:0;line-height:1.15}
+.chapter a{width:38px;height:38px;justify-content:center;color:var(--muted);border-radius:9px}
+.chapter a:hover{background:#ffffff15;color:var(--txt)}
+.chapter a svg{width:17px}
+time,.desc{color:var(--muted);font:500 12px/1.3 Plex,monospace}
+time{min-width:42px}
+strong{font-weight:580;font-size:16px;letter-spacing:-.02em}
+.desc{margin-left:auto;text-align:right}
+.chapter:hover{background:#ffffff08}
+.chapter.current{color:var(--a);background:color-mix(in srgb,var(--a) 12%,transparent)}
+.current time,.current .desc,.current a{color:var(--a)}
+footer{margin-top:28px;min-height:65px;justify-content:space-between;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer a{color:var(--txt);flex-shrink:0}
+footer a:hover,header a:hover{color:var(--a)}
+@media(max-width:780px){
+body{max-width:580px;padding-inline:18px}main{display:block}header{min-height:76px}
+nav{margin-top:16px;gap:21px}h1{font-size:28px}h1 svg{width:30px}p{font-size:14px}
+footer{flex-direction:column;align-items:start;padding-top:18px}
+audio{margin-top:12px}.chapter{min-height:51px}
+.chapter button{display:grid;grid-template-columns:42px auto;gap:2px 7px;align-content:center}
+time{grid-row:1/3}.desc{margin:0;text-align:left;font-size:11px}nav button{font-size:17px}
+}
+</style></head>
+<body>
+<header><h1><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke="#ff8452" stroke-width="3.6" stroke-linecap="round">
+  <path d="M3 18v6m5.6-12v16m5.7-22v25M20 11v23m5.7-28v22m5.7-17v12M37 16v4"/>
+</svg>
+ thang</h1><a href="http://localhost:5173/thang/">Open player <span aria-hidden="true">↗</span></a></header>
+<main>
+<div>
+<img class="cover" id="art" src="cover-sampler.jpg" alt="Twelve moods">
+<audio controls preload="metadata" aria-label="Recording" id="audio" src="thang-sampler.mp3"></audio>
+<p id="about"></p>
+</div>
+<section aria-label="Chapters">
+<nav aria-label="Recording"><button aria-pressed="true">Twelve moods</button><button aria-pressed="false">Three passes</button></nav>
+<div id="list"></div>
+</section>
+</main>
+<footer><span>Choose a chapter to listen. The arrows open the matching score in the local player.</span>
+<a href="thang-loops.zip" download><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 16v5h18v-5M12 3v13m-5-5 5 5 5-5"/></svg>Download loops · WAV + MIDI</a></footer>
+<script>
+const records = [{"id": "sampler", "color": "#ff8556", "chapters": [{"name": "Downtempo", "recipe": "v=1&m=downtempo&s=3986&k=F&t=82&w=10", "detail": "F major · 82 BPM", "start": 0.0, "time": "0:00"}, {"name": "Lo-fi", "recipe": "v=1&m=lofi&s=4019&k=C&t=86&w=12", "detail": "C major · 86 BPM", "start": 11.682, "time": "0:11"}, {"name": "Blockhead", "recipe": "v=1&m=blockhead&s=4078&k=D&t=90&w=15", "detail": "D dorian · 90 BPM", "start": 22.845, "time": "0:22"}, {"name": "Plantasia", "recipe": "v=1&m=plantasia&s=4094&k=G&t=96&w=0", "detail": "G major · 96 BPM", "start": 33.512, "time": "0:33"}, {"name": "Xtal", "recipe": "v=1&m=xtal&s=4129&k=D&t=109&w=5", "detail": "D mixolydian · 109 BPM", "start": 43.512, "time": "0:43"}, {"name": "Disco", "recipe": "v=1&m=disco&s=4165&k=A&t=118&w=6", "detail": "A major · 118 BPM", "start": 52.319, "time": "0:52"}, {"name": "Syro", "recipe": "v=1&m=syro&s=4203&k=F%23&t=125&w=0", "detail": "F♯ phrygian · 125 BPM", "start": 60.455, "time": "1:00"}, {"name": "Trance", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0", "detail": "B minor · 134 BPM", "start": 68.135, "time": "1:08"}, {"name": "Drum & Bass", "recipe": "v=1&m=dnb&s=4276&k=E&t=174&w=0", "detail": "E dorian · 174 BPM", "start": 75.299, "time": "1:15"}, {"name": "Flim", "recipe": "v=1&m=flim&s=4313&k=G&t=77&w=8", "detail": "G lydian · 77 BPM", "start": 80.816, "time": "1:20"}, {"name": "Avril", "recipe": "v=1&m=avril&s=4356&k=D&t=98&w=0", "detail": "D major · 98 BPM", "start": 93.284, "time": "1:33"}, {"name": "Ambient", "recipe": "v=1&m=ambient&s=4387&k=A&t=68&w=0", "detail": "A lydian · 68 BPM", "start": 103.08, "time": "1:43"}], "description": "Four bars from each of the twelve moods. Open a take in thang and choose Score to explore its chords, vary a phrase or play it endlessly."}, {"id": "endless", "color": "#b59bff", "chapters": [{"name": "Pass 1 · Intro", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0", "detail": "G  Bm  Em  F♯", "start": 0.0, "time": "0:00"}, {"name": "Pass 1 · Build", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0", "detail": "Bm  G  Em  F♯", "start": 14.305, "time": "0:14"}, {"name": "Pass 1 · Peak", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0", "detail": "G  Em  Bm  F♯", "start": 28.634, "time": "0:28"}, {"name": "Pass 1 · Breakdown", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0", "detail": "Bm  A  G  F♯", "start": 57.29, "time": "0:57"}, {"name": "Pass 1 · Groove", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0", "detail": "Bm  –  G  –", "start": 71.619, "time": "1:11"}, {"name": "Pass 2 · Build", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0&g=1", "detail": "A  Dadd9  G  Em", "start": 100.276, "time": "1:40"}, {"name": "Pass 2 · Peak", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0&g=1", "detail": "Bm  F♯  G  Em", "start": 114.604, "time": "1:54"}, {"name": "Pass 2 · Breakdown", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0&g=1", "detail": "G  Em  Bm  F♯", "start": 143.261, "time": "2:23"}, {"name": "Pass 2 · Groove", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0&g=1", "detail": "Bm  A  G  F♯", "start": 157.589, "time": "2:37"}, {"name": "Pass 3 · Build", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0&g=2", "detail": "G  Bm  Em  F♯", "start": 186.246, "time": "3:06"}, {"name": "Pass 3 · Peak", "recipe": "v=1&m=trance&s=4239&k=B&t=134&w=0&g=2", "detail": "Em  G  A  F♯sus4", "start": 200.574, "time": "3:20"}], "description": "One uninterrupted Trance performance in B minor at 134 BPM. Hear Build return with fresh material at 1:40 and 3:06. The key, tempo and mix stay the same."}];
+const player=document.querySelector('#audio'), tabs=document.querySelectorAll('nav button');
+const list=document.querySelector('#list');
+let current=0,active=-1;
+function highlight(){
+ const index=records[current].chapters.findLastIndex(ch=>ch.start<=player.currentTime+.005);
+ if(index===active)return;
+ if(list.children[active]){
+  list.children[active].classList.remove('current');
+  list.children[active].querySelector('button').removeAttribute('aria-current');
+ }
+ if(list.children[index]){
+  list.children[index].classList.add('current');
+  list.children[index].querySelector('button').setAttribute('aria-current','true');
+ }
+ active=index;
+}
+function openRecord(index){
+ const item=records[index];
+ if(index!==current){player.pause();player.src='thang-'+item.id+'.mp3';current=index}
+ active=-1;
+ document.body.style.setProperty('--a',item.color);
+ tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(index===i)));
+ const art=document.querySelector('#art');art.src='cover-'+item.id+'.jpg';art.alt=tabs[index].innerText;
+ document.title=tabs[index].innerText+' · thang';
+ document.querySelector('#about').textContent=item.description;
+ list.replaceChildren();
+ item.chapters.forEach((chapter,i)=>{
+  const row=document.createElement('div');row.className="chapter";
+  const go=document.createElement('button');
+  go.innerHTML='<time>'+chapter.time+'</time><strong>'+chapter.name+'</strong><span class="desc">'+chapter.detail+'</span>';
+  go.onclick=()=>{player.currentTime=chapter.start;player.play().catch(error=>{
+   if(error.name!=='AbortError')document.querySelector('#about').textContent='Open the MP3 in the same folder to listen to this recording.';
+  });highlight()};
+  const link=document.createElement('a');
+  link.href='http://localhost:5173/thang/#'+chapter.recipe;
+  link.title='Open '+chapter.name+' in thang';
+  link.setAttribute('aria-label',link.title);
+  link.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><path d="M6 18 18 6 M7 6h11v11"/></svg>';
+  link.target='_blank';link.rel='noopener';
+  link.addEventListener('click',()=>player.pause());
+  row.append(go,link);list.append(row);
+ });
+ highlight();
+}
+player.addEventListener('timeupdate',highlight);
+tabs.forEach((tab,i)=>tab.onclick=()=>{if(i!==current)openRecord(i)});
+openRecord(0);
+</script>
+</body></html>

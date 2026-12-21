@@ -4,7 +4,7 @@
  * mood that owns its identity.
  */
 
-import type { NoteName, ScaleType, ChordQuality } from '../types';
+import type { Mood, NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Swing } from './types';
 
 export interface Progression {
@@ -15,16 +15,14 @@ export interface Progression {
 }
 
 /**
- * Optional cadence-enforcement hook. The engine forces the last phrase of
- * every section to land on tonic ('closed' cadence). Each mood may define
+ * Optional cadence-enforcement hook. For a closed cadence each mood may define
  * its preferred tonic chord quality — e.g. lofi prefers maj7, trance min,
- * ambient sus2. Defaults to the quality of the first degree-0 chord found
- * in the natural progression, or 'maj'/'min' based on scale type.
+ * ambient sus2. Defaults to the tonic triad of the selected mode.
  */
 export type TonicHint = ChordQuality | undefined;
 
 export interface MoodComposer {
-  name: string;
+  readonly name: Mood;
 
   /** Fresh key every time; respects mood aesthetic (bright/dark, etc) */
   pickKey(): { root: NoteName; scaleType: ScaleType };
@@ -39,8 +37,8 @@ export interface MoodComposer {
   buildProgression(scaleType: ScaleType): Progression;
 
   /**
-   * Build a short melodic cell. Scale degrees are 0-based (0 = tonic,
-   * 2 = third, 4 = fifth, etc). The Performer maps these onto the actual
+   * Build a short melodic cell. Indices start at the root of the current
+   * chord (0 = root, 1 = third, 2 = fifth for a triad). The Performer maps these onto the actual
    * key at render time.
    */
   buildMotif(scaleType: ScaleType): Motif;
@@ -65,8 +63,7 @@ export interface MoodComposer {
   /**
    * Optional override of this mood's tonic chord quality, used when the
    * engine enforces a 'closed' cadence on the last phrase of a section.
-   * If undefined, the engine picks the quality of the first degree-0 chord
-   * in the natural progression, or falls back to 'maj'/'min'.
+   * The harmonic rules adapt the extension to the mode.
    */
   tonicQuality?(): TonicHint;
 

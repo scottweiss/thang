@@ -11,10 +11,7 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 const XTAL_ROOTS: readonly NoteName[] = ['E', 'A', 'D', 'F#', 'G', 'C', 'Bb'];
 
@@ -30,15 +27,17 @@ const XTAL_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 3],       qualities: ['maj7', 'maj7'],                 barsPerChord: 2 },
   // I-vi-IV-V modal
   { degrees: [0, 5, 3, 4], qualities: ['add9', 'min7', 'maj7', 'dom7'], barsPerChord: 1 },
+  { degrees: [4, 1, 0, 5], qualities: ['sus4', 'min7', 'maj7', 'min7'], barsPerChord: 1 },
+  { degrees: [1, 0], qualities: ['maj7', 'add9'], barsPerChord: 2 },
 ];
 
-export class XtalComposer implements MoodComposer {
-  name = 'xtal';
+export class XtalComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'xtal';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    const root = pick(XTAL_ROOTS);
+    const root = this.pick(XTAL_ROOTS);
     // Mixolydian / lydian primary; major fallback
-    const r = Math.random();
+    const r = this.random();
     const scaleType: ScaleType = r < 0.45 ? 'mixolydian' : r < 0.80 ? 'lydian' : 'major';
     return { root, scaleType };
   }
@@ -48,12 +47,13 @@ export class XtalComposer implements MoodComposer {
   }
 
   pickTempo(): number {
-    return 100 + Math.random() * 18;  // 100-118 BPM
+    return 100 + this.random() * 18;  // 100-118 BPM
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
+        groove: 'pickup',
         // Fretless bass — warmer, more organic than synth_bass_1 (which trance owns)
         sound: 'gm_fretless_bass',
         attack: 0.02,
@@ -76,7 +76,8 @@ export class XtalComposer implements MoodComposer {
         octaveOffset: -1,
       },
       lead: {
-        ...PRESET.sawLead,
+        // A soft upper octave keeps the modal changes clear above the break.
+        sound: 'triangle', fmIndex: 1.35, fmH: 2, fmDecay: 0.35, vib: 4.8, vibmod: 0.08,
         attack: 0.08,
         decay: 0.2,
         sustain: 0.65,
@@ -85,10 +86,15 @@ export class XtalComposer implements MoodComposer {
         gain: 0.19,
         room: 0.45,
         delay: 0.30,
-        pan: 0.55,
+        pan: 0.65,
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[10, 4, 1], [44, 4, 2], [58, 4, 0]],
+          [[12, 4, 2], [26, 6, 1], [52, 6, 0]],
+          [[6, 2, 1], [10, 6, 2], [42, 6, 0]],
+        ],
         sound: 'gm_glockenspiel',
         attack: 0.005,
         release: 1.4,
@@ -97,6 +103,10 @@ export class XtalComposer implements MoodComposer {
         room: 0.60,
         pan: 0.45,
         octaveOffset: 1,
+      },
+      pad: {
+        sound: 'gm_voice_oohs', attack: 0.7, release: 1.7,
+        lpf: 2350, gain: 0.115, room: 0.6, pan: 0.32, octaveOffset: -1,
       },
       pulse: {
         kick: {
@@ -131,7 +141,7 @@ export class XtalComposer implements MoodComposer {
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(XTAL_PROGRESSIONS);
+    return this.pick(XTAL_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -146,7 +156,7 @@ export class XtalComposer implements MoodComposer {
       [0, 1, 2, 3],     // 1-3-5-7 arp
       [4, 2, 1, 0],     // root+oct-5-3-1 cascade
     ];
-    const pitches = pick(cellPool);
+    const pitches = this.pick(cellPool);
     // Even eighths
     const rhythm = pitches.map(() => 0.5);
     return { pitches: [...pitches], rhythm, length: pitches.length * 0.5 };
@@ -159,7 +169,7 @@ export class XtalComposer implements MoodComposer {
       case 'build':
         return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'pulse']),            intensity: 0.55 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.80 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse', 'pad']),    intensity: 0.80 };
       case 'breakdown':
         return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.40 };
       case 'groove':
@@ -190,6 +200,10 @@ export class XtalComposer implements MoodComposer {
         hat:   'hh hh hh hh hh hh hh hh',
       },
       // Gentle breakbeat fill — extra snare drag, no break in shimmer
+      answer: this.pick([
+        { kick: 'bd ~ ~ bd ~ bd ~ ~', hat: 'hh ~ hh hh hh hh ~ hh' },
+        { kick: 'bd ~ ~ ~ bd bd ~ ~', snare: '~ ~ sd ~ ~ ~ sd sd' },
+      ]),
       fill: {
         kick:  'bd ~ ~ bd ~ ~ ~ ~',
         snare: '~ ~ sd sd ~ ~ sd sd',

@@ -10,10 +10,7 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 const TRANCE_ROOTS: readonly NoteName[] = ['A', 'D', 'E', 'F', 'G', 'B', 'C'];
 
@@ -27,22 +24,25 @@ const TRANCE_PROGRESSIONS: readonly Progression[] = [
   { degrees: [5, 0, 3, 4], qualities: ['maj', 'min', 'maj', 'maj'], barsPerChord: 1 },  // VI-i-IV-V
   { degrees: [0, 3],       qualities: ['min7', 'maj7'],             barsPerChord: 2 },  // i7-iv held — meditative trance breakdown vibe
   { degrees: [0, 5],       qualities: ['min', 'maj'],               barsPerChord: 2 },  // i-VI held — uplifting hover
+  { degrees: [6, 2, 5, 3], qualities: ['maj', 'add9', 'maj', 'min'], barsPerChord: 1 },
+  { degrees: [3, 5, 6, 4], qualities: ['min', 'maj', 'maj', 'sus4'], barsPerChord: 1 },
 ];
 
-export class TranceComposer implements MoodComposer {
-  name = 'trance';
+export class TranceComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'trance';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    return { root: pick(TRANCE_ROOTS), scaleType: 'minor' };
+    return { root: this.pick(TRANCE_ROOTS), scaleType: 'minor' };
   }
 
   pickTempo(): number {
-    return 128 + Math.random() * 10;  // 128-138 BPM
+    return 128 + this.random() * 10;  // 128-138 BPM
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
+        groove: 'offbeat',
         ...PRESET.rollingBass,
         attack: 0.005,
         decay: 0.15,
@@ -58,7 +58,7 @@ export class TranceComposer implements MoodComposer {
         attack: 0.15,
         release: 1.5,
         lpf: 3200,
-        gain: 0.18,
+        gain: 0.215,
         room: 0.35,
         pan: 0.5,
         octaveOffset: -1,      // strings at octave 3
@@ -78,6 +78,11 @@ export class TranceComposer implements MoodComposer {
         octaveOffset: 0,       // lead at octave 4
       },
       color: {
+        responses: [
+          [[16, 16, 2], [48, 16, 1]],
+          [[4, 12, 1], [32, 16, 2], [48, 16, 0]],
+          [[16, 16, 1], [36, 12, 2]],
+        ],
         ...PRESET.superPad,
         attack: 1.2,
         release: 2.5,
@@ -96,10 +101,10 @@ export class TranceComposer implements MoodComposer {
         sustain: 0.15,
         release: 0.15,
         lpf: 4200,
-        gain: 0.14,
+        gain: 0.135,
         room: 0.20,
         delay: 0.30,
-        pan: 0.48,
+        pan: 0.34,
         octaveOffset: 1,         // arp shimmers an octave above the lead
       } satisfies Instrument,
       pulse: {
@@ -110,16 +115,17 @@ export class TranceComposer implements MoodComposer {
           attack: 0.001,
           release: 0.25,
           lpf: 3000,
-          gain: 0.85,
+          gain: 0.43,
           pan: 0.5,
         },
         snare: {
           sound: 'sd',
+          layer: { sound: 'cp', gain: 0.11, nudge: 0.009 },
           bank: 'RolandTR909',
           attack: 0.002,
           release: 0.2,
           lpf: 4500,
-          gain: 0.45,
+          gain: 0.32,
           pan: 0.5,
           room: 0.2,
         },
@@ -128,8 +134,8 @@ export class TranceComposer implements MoodComposer {
           bank: 'RolandTR909',
           attack: 0.001,
           release: 0.06,
-          gain: 0.30,
-          pan: 0.55,
+          gain: 0.19,
+          pan: 0.61,
         },
         perc: {
           // Crash cymbal — peak-bar accent for anthemic lift
@@ -146,7 +152,7 @@ export class TranceComposer implements MoodComposer {
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(TRANCE_PROGRESSIONS);
+    return this.pick(TRANCE_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -159,7 +165,7 @@ export class TranceComposer implements MoodComposer {
       [2, 1, 0, 1],   // 5-3-1-3 — from above
       [0, 1, 2, 3],   // 1-3-5-8 — ascending through octave
     ];
-    const pitches = pick(hookPool);
+    const pitches = this.pick(hookPool);
     // Rhythm: eighth notes (0.5 beat each) — 4 eighths = 2 beats
     const rhythm = pitches.map(() => 0.5);
     const length = rhythm.reduce((a, b) => a + b, 0);
@@ -170,7 +176,7 @@ export class TranceComposer implements MoodComposer {
     // The cascading trance arp — 16 sixteenths cycling through chord tones.
     // 0-1-2-3 (root-3rd-5th-7th) repeating gives the rolling staircase
     // sound that defines the genre.
-    const cycle = [0, 1, 2, 3];
+    const cycle = this.pick([[0, 1, 2, 3], [0, 2, 3, 1], [0, 1, 3, 2]]);
     const pitches = Array(16).fill(0).map((_, i) => cycle[i % cycle.length]);
     return { pitches, rhythm: pitches.map(() => 0.25), length: 4 };
   }
@@ -219,9 +225,13 @@ export class TranceComposer implements MoodComposer {
       // Trance fill: keep four-on-floor kick driving, snare 16th roll on
       // beat 4, crash on bar 1 of the next section. No silenced hats —
       // dropping them mid-section made the fill feel like a stop button.
+      answer: this.pick([
+        { hat: '~ hh ~ hh ~ hh ~ hh hh hh ~ hh ~ hh ~ hh' },
+        { hat: '~ hh ~ hh ~ hh hh hh' },
+      ]),
       fill: {
         kick:  'bd bd bd bd',
-        snare: '~ sd ~ sd sd sd sd sd',
+        snare: '~ ~ ~ ~ sd ~ ~ ~ ~ ~ ~ ~ sd sd sd sd',
         hat:   '~ hh ~ hh ~ hh ~ hh',
         perc:  'cr ~ ~ ~ ~ ~ ~ ~',
       },

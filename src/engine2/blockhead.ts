@@ -9,10 +9,8 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { PRESET } from './voices';
+import { ComposerRandom } from './random';
 
 const BLOCKHEAD_ROOTS: readonly NoteName[] = ['C', 'F', 'Bb', 'Eb', 'G', 'A', 'D'];
 
@@ -27,15 +25,17 @@ const BLOCKHEAD_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 6],       qualities: ['maj7', 'maj7'],                 barsPerChord: 2 },
   // ii-V vamp held 2 bars each
   { degrees: [1, 4],       qualities: ['min9', 'dom7'],                 barsPerChord: 2 },
+  { degrees: [3, 2, 6, 0], qualities: ['dom7', 'min7', 'maj7', 'min9'], barsPerChord: 1 },
+  { degrees: [6, 3], qualities: ['maj7', 'dom7'], barsPerChord: 2 },
 ];
 
-export class BlockheadComposer implements MoodComposer {
-  name = 'blockhead';
+export class BlockheadComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'blockhead';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    const root = pick(BLOCKHEAD_ROOTS);
+    const root = this.pick(BLOCKHEAD_ROOTS);
     // Dorian bias for jazz-modal feel; minor second; major rare
-    const r = Math.random();
+    const r = this.random();
     const scaleType: ScaleType = r < 0.50 ? 'dorian' : r < 0.85 ? 'minor' : 'major';
     return { root, scaleType };
   }
@@ -45,12 +45,13 @@ export class BlockheadComposer implements MoodComposer {
   }
 
   pickTempo(): number {
-    return 82 + Math.random() * 14;  // 82-96 BPM
+    return 82 + this.random() * 14;  // 82-96 BPM
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
+        groove: 'broken',
         sound: 'gm_acoustic_bass',
         attack: 0.01,
         decay: 0.45,
@@ -62,6 +63,7 @@ export class BlockheadComposer implements MoodComposer {
         octaveOffset: -2,
       },
       chord: {
+        groove: 'chop',
         sound: 'gm_epiano2',
         attack: 0.01,
         decay: 1.4,
@@ -83,10 +85,15 @@ export class BlockheadComposer implements MoodComposer {
         gain: 0.17,
         room: 0.35,
         delay: 0.15,
-        pan: 0.55,
+        pan: 0.67,
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[10, 2, 1], [14, 2, 2], [38, 2, 2], [44, 4, 0]],
+          [[2, 2, 0], [6, 2, 2], [26, 4, 1], [58, 2, 1]],
+          [[12, 2, 2], [28, 2, 1], [30, 2, 0], [50, 2, 1], [56, 4, 2]],
+        ],
         // Kalimba — African thumb piano gives J Dilla-adjacent texture; frees vibraphone for lofi's signature
         sound: 'gm_kalimba',
         attack: 0.005,
@@ -102,11 +109,11 @@ export class BlockheadComposer implements MoodComposer {
         // adds the "dusty room" feel that boom-bap-with-pads (Madvillain,
         // Pete Rock instrumentals) is known for. Rooted voicing keeps the
         // pad from competing with the Rhodes inversions.
-        sound: 'gm_pad_warm',
+        ...PRESET.warmPad,
         attack: 0.8,
         release: 2.5,
         lpf: 1900,
-        gain: 0.10,
+        gain: 0.125,
         room: 0.55,
         pan: 0.50,
         octaveOffset: -1,
@@ -119,7 +126,7 @@ export class BlockheadComposer implements MoodComposer {
           attack: 0.001,
           release: 0.28,
           lpf: 1800,
-          gain: 0.68,                 // heavier than lofi
+          gain: 0.585,                 // heavier than lofi
           pan: 0.5,
         },
         snare: {
@@ -157,7 +164,7 @@ export class BlockheadComposer implements MoodComposer {
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(BLOCKHEAD_PROGRESSIONS);
+    return this.pick(BLOCKHEAD_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -171,7 +178,7 @@ export class BlockheadComposer implements MoodComposer {
       { pitches: [1, 0, 3],       rhythm: [0.33, 0.33, 0.34] },     // 3-1-7 blue triplet
       { pitches: [0, 3, 1, 2],    rhythm: [0.5, 0.5, 0.5, 0.75] },  // 1-7-3-5 zigzag
     ];
-    const cell = pick(cellPool);
+    const cell = this.pick(cellPool);
     return { pitches: [...cell.pitches], rhythm: [...cell.rhythm], length: cell.rhythm.reduce((a, b) => a + b, 0) };
   }
 
@@ -217,6 +224,10 @@ export class BlockheadComposer implements MoodComposer {
       },
       // Boom-bap fill — preserve the swung kick, just add snare flam at
       // the end of the bar plus extra rim skitter.
+      answer: this.pick([
+        { kick: 'bd ~ ~ bd bd ~ ~ bd', perc: '~ rim ~ ~ ~ rim rim ~' },
+        { kick: 'bd ~ ~ ~ ~ bd ~ ~', hat: 'hh ~ hh hh ~ hh hh ~' },
+      ]),
       fill: {
         kick:  'bd ~ ~ bd bd ~ ~ ~',
         snare: '~ ~ sd ~ ~ sd sd sd',

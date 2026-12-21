@@ -17,10 +17,7 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 const SYRO_ROOTS: readonly NoteName[] = ['C', 'D', 'E', 'F', 'G', 'A', 'Bb'];
 
@@ -33,25 +30,28 @@ const SYRO_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 2, 3, 6], qualities: ['min9', 'sus4', 'min7', 'dom7'], barsPerChord: 1 },
   // Fast oscillation — chord change every 2 beats simulated via 2x the chords in 4 bars
   // (barsPerChord: 1 with 4 entries = 1 chord/bar; engine2 doesn't support sub-bar changes)
+  { degrees: [1, 4, 6, 0], qualities: ['sus2', 'dim', 'dom7', 'min9'], barsPerChord: 1 },
+  { degrees: [6, 3, 1, 5], qualities: ['maj7', 'min7', 'dom7', 'dim'], barsPerChord: 1 },
 ];
 
-export class SyroComposer implements MoodComposer {
-  name = 'syro';
+export class SyroComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'syro';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    const root = pick(SYRO_ROOTS);
-    const r = Math.random();
+    const root = this.pick(SYRO_ROOTS);
+    const r = this.random();
     const scaleType: ScaleType = r < 0.40 ? 'phrygian' : r < 0.75 ? 'dorian' : 'minor';
     return { root, scaleType };
   }
 
   pickTempo(): number {
-    return 118 + Math.random() * 22;  // 118-140 BPM
+    return 118 + this.random() * 22;  // 118-140 BPM
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
+        groove: 'broken',
         ...PRESET.fmBass,
         attack: 0.005,
         decay: 0.15,
@@ -63,29 +63,35 @@ export class SyroComposer implements MoodComposer {
         octaveOffset: -2,
       },
       chord: {
-        sound: 'gm_pad_choir',
-        attack: 0.25,
+        groove: 'chop',
+        sound: 'sine', fmIndex: 1.8, fmH: 1.5, fmDecay: 0.35, fmEnv: 'exp',
+        attack: 0.018,
         release: 1.2,
         lpf: 2400,
-        gain: 0.16,
+        gain: 0.19,
         room: 0.35,
         pan: 0.5,
         octaveOffset: -1,
       },
       lead: {
-        ...PRESET.sawLead,
+        sound: 'square', lpenv: 1.8, lpattack: 0.003, lpdecay: 0.15, lpsustain: 0.1,
         attack: 0.01,
         decay: 0.18,
         sustain: 0.4,
         release: 0.2,
         lpf: 3200,
-        gain: 0.20,
+        gain: 0.135,
         room: 0.25,
         delay: 0.22,
-        pan: 0.53,
+        pan: 0.63,
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[3, 1, 0], [11, 2, 1], [23, 1, 2], [38, 2, 0], [51, 1, 2], [55, 2, 1]],
+          [[7, 1, 1], [10, 2, 2], [29, 1, 0], [34, 2, 1], [43, 1, 0], [61, 2, 2]],
+          [[2, 2, 0], [9, 1, 2], [14, 2, 1], [35, 1, 2], [42, 2, 1], [47, 1, 0]],
+        ],
         ...PRESET.fmBell,
         attack: 0.005,
         release: 0.8,
@@ -137,7 +143,7 @@ export class SyroComposer implements MoodComposer {
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(SYRO_PROGRESSIONS);
+    return this.pick(SYRO_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -153,7 +159,7 @@ export class SyroComposer implements MoodComposer {
       { pitches: [3, 0, 2],          rhythm: [0.75, 0.25, 1.0] },              // fragmented short
       { pitches: [0, 3, 5, 1, 4, 2], rhythm: [0.25, 0.25, 0.5, 0.5, 0.5, 0.5] }, // dense scramble
     ];
-    const cell = pick(cellPool);
+    const cell = this.pick(cellPool);
     return { pitches: [...cell.pitches], rhythm: [...cell.rhythm], length: cell.rhythm.reduce((a, b) => a + b, 0) };
   }
 
@@ -213,6 +219,7 @@ export class SyroComposer implements MoodComposer {
     ];
     return {
       baseline: baselines[phraseIdx % baselines.length],
+      answer: this.pick(baselines),
       // IDM stutter — rapid snare/clap dump
       fill: {
         kick:  '~ ~ bd ~ ~ bd ~ ~',

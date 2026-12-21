@@ -11,6 +11,7 @@ export const CHORD_INTERVALS: Record<ChordQuality, number[]> = {
   min:  [0, 3, 7],
   maj7: [0, 4, 7, 11],
   min7: [0, 3, 7, 10],
+  min7b5: [0, 3, 6, 10],
   dom7: [0, 4, 7, 10],
   sus2: [0, 2, 7],
   sus4: [0, 5, 7],

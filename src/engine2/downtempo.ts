@@ -10,17 +10,14 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 const DOWNTEMPO_ROOTS: readonly NoteName[] = ['D', 'E', 'F', 'G', 'A', 'Bb', 'C'];
 
 const DOWNTEMPO_PROGRESSIONS: readonly Progression[] = [
   // i-VI-IV-V minor loop, 1 bar each
   { degrees: [0, 5, 3, 4], qualities: ['min7', 'maj7', 'maj7', 'min7'], barsPerChord: 1 },
-  // I-iii-IV-I slow hover, 2 bars each (8-bar phrase over 4 chords in 4 bars via loop)
+  // I-iii-IV-I, one bar per chord
   { degrees: [0, 2, 3, 0], qualities: ['maj7', 'min7', 'maj7', 'maj7'], barsPerChord: 1 },
   // i-iv held long, 2 bars per chord
   { degrees: [0, 3],       qualities: ['min9', 'min7'],                 barsPerChord: 2 },
@@ -28,14 +25,16 @@ const DOWNTEMPO_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 3],       qualities: ['maj7', 'maj7'],                 barsPerChord: 2 },
   // i-VI half-time
   { degrees: [0, 5],       qualities: ['min7', 'maj7'],                 barsPerChord: 2 },
+  { degrees: [3, 2, 6, 5], qualities: ['min7', 'maj7', 'maj7', 'maj7'], barsPerChord: 1 },
+  { degrees: [5, 0], qualities: ['maj7', 'min9'], barsPerChord: 2 },
 ];
 
-export class DowntempoComposer implements MoodComposer {
-  name = 'downtempo';
+export class DowntempoComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'downtempo';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    const root = pick(DOWNTEMPO_ROOTS);
-    const scaleType: ScaleType = Math.random() < 0.70 ? 'minor' : 'major';
+    const root = this.pick(DOWNTEMPO_ROOTS);
+    const scaleType: ScaleType = this.random() < 0.70 ? 'minor' : 'major';
     return { root, scaleType };
   }
 
@@ -44,12 +43,13 @@ export class DowntempoComposer implements MoodComposer {
   }
 
   pickTempo(): number {
-    return 70 + Math.random() * 20;  // 70-90 BPM
+    return 70 + this.random() * 20;  // 70-90 BPM
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
+        groove: 'pickup',
         ...PRESET.subBass,
         attack: 0.01,
         decay: 0.6,
@@ -77,21 +77,26 @@ export class DowntempoComposer implements MoodComposer {
         sustain: 0.4,
         release: 0.8,
         lpf: 2400,
-        gain: 0.15,
+        gain: 0.19,
         room: 0.5,
         delay: 0.20,
-        pan: 0.52,
+        pan: 0.64,
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[24, 4, 1], [56, 4, 1]],
+          [[12, 4, 2], [38, 6, 1], [60, 4, 0]],
+          [[20, 4, 1], [26, 4, 2], [54, 6, 0]],
+        ],
         // Metallic pad — trip-hop edge; frees pad_halo for ambient's spacious identity
         ...PRESET.fmBell,
-        attack: 0.8,
+        attack: 0.08,
         release: 2.8,
         lpf: 2600,
-        gain: 0.08,
+        gain: 0.105,
         room: 0.55,
-        pan: 0.48,
+        pan: 0.31,
         octaveOffset: 1,
       },
       pulse: {
@@ -101,11 +106,12 @@ export class DowntempoComposer implements MoodComposer {
           attack: 0.001,
           release: 0.30,
           lpf: 1600,
-          gain: 0.60,
+          gain: 0.69,
           pan: 0.5,
         },
         snare: {
           sound: 'sd',
+          layer: { sound: 'cp', gain: 0.10, nudge: 0.022 },
           bank: 'RolandTR808',
           nudge: 0.012,
           attack: 0.002,
@@ -129,7 +135,7 @@ export class DowntempoComposer implements MoodComposer {
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(DOWNTEMPO_PROGRESSIONS);
+    return this.pick(DOWNTEMPO_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -142,7 +148,7 @@ export class DowntempoComposer implements MoodComposer {
       { pitches: [1, 0],          rhythm: [1.5, 1.5] },            // 3-1 fall
       { pitches: [0, 3, 2, 1],    rhythm: [0.5, 0.5, 0.75, 1.0] }, // 1-7-5-3 lazy arp
     ];
-    const cell = pick(cellPool);
+    const cell = this.pick(cellPool);
     return { pitches: [...cell.pitches], rhythm: [...cell.rhythm], length: cell.rhythm.reduce((a, b) => a + b, 0) };
   }
 
@@ -186,6 +192,11 @@ export class DowntempoComposer implements MoodComposer {
       },
       // Downtempo halftime fill — kick stays on 1, snare echoes back
       // around beat 4. Hats steady so the smoky pocket isn't broken.
+      answer: this.pick([
+        { kick: 'bd ~ ~ bd ~ ~ ~ ~', hat: 'hh ~ hh hh hh ~ hh ~' },
+        { kick: 'bd ~ ~ ~ ~ ~ bd ~', hat: 'hh hh hh ~ hh ~ hh ~' },
+        { snare: '~ ~ ~ ~ sd ~ ~ sd' },
+      ]),
       fill: {
         kick:  'bd ~ ~ ~ ~ ~ ~ ~',
         snare: '~ ~ ~ ~ sd ~ sd sd',

@@ -37,7 +37,7 @@ describe('performer output is valid Strudel', () => {
     const piece = e.getPiece();
     const phrase = piece.sections[2].phrases[0];
     const code = renderPhrase(
-      phrase, piece.key.root, piece.key.scaleType as any,
+      phrase, piece.key.root, piece.key.scaleType,
       { lead: piece.voicing.lead },
       { sectionType: 'peak', sectionIntensity: 1, phraseIdx: 0, phrasesInSection: 1, isLastPhraseInSection: false },
     );

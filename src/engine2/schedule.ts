@@ -36,7 +36,7 @@ export function buildScheduleCode(input: ScheduleInput): string {
     sections.push(`[${input.nextBars ?? input.currentBars}, ${input.next}]`);
   }
   return [
-    `setCps(${input.cps.toFixed(4)})`,
+    `setCps(${input.cps})`,
     `arrange(`,
     sections.join(',\n'),
     `).late(${quantizeCycle(input.startCycle)})`,

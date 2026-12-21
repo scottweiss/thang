@@ -9,10 +9,7 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 const AVRIL_ROOTS: readonly NoteName[] = ['A', 'D', 'E', 'G', 'C', 'F', 'Bb'];
 
@@ -27,42 +24,45 @@ const AVRIL_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 3, 6, 2], qualities: ['min', 'min', 'maj',  'maj'], barsPerChord: 1 },
   // i-V held slow (2 bars each) — reflective
   { degrees: [0, 4],       qualities: ['min', 'maj'],                barsPerChord: 2 },
+  { degrees: [3, 0, 6, 2], qualities: ['min', 'min', 'maj', 'maj'], barsPerChord: 1 },
+  { degrees: [2, 6, 5, 4], qualities: ['maj', 'maj', 'maj', 'sus4'], barsPerChord: 1 },
 ];
 
-export class AvrilComposer implements MoodComposer {
-  name = 'avril';
+export class AvrilComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'avril';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    const root = pick(AVRIL_ROOTS);
-    const scaleType: ScaleType = Math.random() < 0.65 ? 'minor' : 'major';
+    const root = this.pick(AVRIL_ROOTS);
+    const scaleType: ScaleType = this.random() < 0.65 ? 'minor' : 'major';
     return { root, scaleType };
   }
 
   pickTempo(): number {
-    return 90 + Math.random() * 20;  // 90-110 BPM
+    return 90 + this.random() * 20;  // 90-110 BPM
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
-        sound: 'gm_acoustic_grand_piano',
+        sound: 'gm_piano',
         attack: 0.01,
         decay: 0.4,
-        sustain: 0.3,
+        sustain: 0.56,
         release: 1.2,
         lpf: 1400,
-        gain: 0.26,
+        gain: 0.35,
         pan: 0.5,
         octaveOffset: -2,
       },
       chord: {
-        sound: 'gm_acoustic_grand_piano',
+        groove: 'roll',
+        sound: 'gm_piano',
         attack: 0.01,
         decay: 0.4,
-        sustain: 0.3,
+        sustain: 0.62,
         release: 1.5,
         lpf: 3000,
-        gain: 0.20,
+        gain: 0.35,
         room: 0.35,
         pan: 0.5,
         octaveOffset: -1,
@@ -76,10 +76,15 @@ export class AvrilComposer implements MoodComposer {
         lpf: 2800,
         gain: 0.16,
         room: 0.35,
-        pan: 0.55,
+        pan: 0.64,
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[14, 2, 2], [26, 6, 1], [60, 4, 0]],
+          [[6, 4, 1], [28, 4, 2], [46, 2, 1], [48, 8, 0]],
+          [[22, 4, 2], [40, 4, 1], [52, 4, 0], [58, 4, 2]],
+        ],
         sound: 'gm_celesta',
         attack: 0.005,
         release: 1.3,
@@ -89,12 +94,15 @@ export class AvrilComposer implements MoodComposer {
         pan: 0.45,
         octaveOffset: 1,
       },
-      // no pulse — avril is drumless
+      pad: {
+        sound: 'gm_cello', attack: 0.45, release: 1.5,
+        sustain: 0.6, lpf: 1700, gain: 0.13, room: 0.32, pan: 0.3, octaveOffset: -2,
+      },
     };
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(AVRIL_PROGRESSIONS);
+    return this.pick(AVRIL_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -107,7 +115,7 @@ export class AvrilComposer implements MoodComposer {
       { pitches: [1, 2, 3, 2],       rhythm: [0.75, 0.5, 0.5, 1.25] },      // 3-5-8-5 gentle climb
       { pitches: [0, 1, 0, 2, 1],    rhythm: [0.5, 0.5, 0.5, 0.75, 0.75] }, // 1-3-1-5-3 noodle
     ];
-    const cell = pick(cellPool);
+    const cell = this.pick(cellPool);
     return { pitches: [...cell.pitches], rhythm: [...cell.rhythm], length: cell.rhythm.reduce((a, b) => a + b, 0) };
   }
 
@@ -118,7 +126,7 @@ export class AvrilComposer implements MoodComposer {
       case 'build':
         return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                 intensity: 0.50 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color']),         intensity: 0.75 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pad']),         intensity: 0.75 };
       case 'breakdown':
         return { bars: 8,  activeRoles: new Set(['chord', 'color']),                         intensity: 0.35 };
       case 'groove':

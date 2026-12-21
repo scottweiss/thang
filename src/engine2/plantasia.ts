@@ -11,10 +11,7 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 /** Bright, warm keys typical of Plantasia-era Moog records */
 const PLANTASIA_ROOTS: readonly NoteName[] = ['C', 'D', 'F', 'G', 'A', 'Bb', 'Eb'];
@@ -27,18 +24,20 @@ const PLANTASIA_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 3, 5, 3], qualities: ['maj', 'maj', 'min', 'maj'],  barsPerChord: 1 },  // I-IV-vi-IV
   { degrees: [0, 2, 3, 4], qualities: ['add9', 'min', 'maj', 'maj'], barsPerChord: 1 },  // Iadd9-iii-IV-V
   { degrees: [0, 4, 5, 3], qualities: ['add9', 'maj', 'min', 'add9'], barsPerChord: 1 }, // Iadd9-V-vi-IVadd9
+  { degrees: [5, 3, 1, 4], qualities: ['min', 'add9', 'min', 'maj'], barsPerChord: 1 },
+  { degrees: [1, 3, 0, 4], qualities: ['min7', 'maj', 'add9', 'sus4'], barsPerChord: 1 },
 ];
 
-export class PlantasiaComposer implements MoodComposer {
-  name = 'plantasia';
+export class PlantasiaComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'plantasia';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    return { root: pick(PLANTASIA_ROOTS), scaleType: 'major' };
+    return { root: this.pick(PLANTASIA_ROOTS), scaleType: 'major' };
   }
 
   pickTempo(): number {
     // 92–98 BPM — Plantasia's unhurried walking pace
-    return 92 + Math.random() * 6;
+    return 92 + this.random() * 6;
   }
 
   pickVoicing(): Voicing {
@@ -66,7 +65,7 @@ export class PlantasiaComposer implements MoodComposer {
       },
       lead: {
         // Moog-era voice lead — rounder and more vocal than saw, fits the Plantasia nostalgia
-        sound: 'gm_lead_6_voice',
+        sound: 'triangle', fmIndex: 1.3, fmH: 2, fmDecay: 0.22, vib: 5, vibmod: 0.11,
         attack: 0.05,
         decay: 0.25,
         sustain: 0.55,
@@ -74,10 +73,15 @@ export class PlantasiaComposer implements MoodComposer {
         lpf: 2800,
         gain: 0.22,
         room: 0.25,
-        pan: 0.55,
+        pan: 0.62,
         octaveOffset: 0,       // lead at octave 4
       },
       color: {
+        responses: [
+          [[12, 2, 1], [14, 2, 2], [36, 4, 0], [58, 2, 2]],
+          [[10, 2, 2], [28, 4, 0], [44, 2, 2], [46, 2, 1]],
+          [[6, 2, 0], [10, 2, 1], [24, 4, 2], [54, 2, 1], [60, 4, 0]],
+        ],
         // Marimba — wooden, percussive, organic sparkle (frees celesta for avril/flim identity)
         sound: 'gm_marimba',
         attack: 0.005,
@@ -90,15 +94,15 @@ export class PlantasiaComposer implements MoodComposer {
       },
       arp: {
         // Mort Garson's Moog arpeggiator — soft, warm, hovering over the chord bed.
-        sound: 'gm_lead_3_calliope',
+        sound: 'square', lpenv: 1.5, lpattack: 0.018, lpdecay: 0.18, lpsustain: 0.16,
         attack: 0.04,
         decay: 0.2,
         sustain: 0.5,
         release: 0.3,
-        lpf: 2600,
-        gain: 0.10,
+        lpf: 1450,
+        gain: 0.071,
         room: 0.35,
-        pan: 0.48,
+        pan: 0.32,
         octaveOffset: 1,        // arp sparkles an octave above the lead
       } satisfies Instrument,
       // no pulse role — Plantasia has no drums
@@ -108,28 +112,28 @@ export class PlantasiaComposer implements MoodComposer {
   buildArp(_scaleType: ScaleType): Motif {
     // Gentle 8th-note Alberti-style: root-fifth-third-fifth cycling.
     // 8 eighth notes per bar fits Plantasia's unhurried 92-98 BPM.
-    const cycle = [0, 2, 1, 2];
+    const cycle = this.pick([[0, 2, 1, 2], [0, 2, 3, 1], [0, 1, 2, 1]]);
     const pitches = Array(8).fill(0).map((_, i) => cycle[i % cycle.length]);
     return { pitches, rhythm: pitches.map(() => 0.5), length: 4 };
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(PLANTASIA_PROGRESSIONS);
+    return this.pick(PLANTASIA_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
     // A 2–3 note cell stepping through chord tones starting on root/3rd/5th.
     // Chord-tone semantics: pitch 0=root, 1=3rd, 2=5th, 3=root+oct, 4=3rd+oct.
-    const cellSize = 2 + Math.floor(Math.random() * 2);         // 2 or 3
+    const cellSize = 2 + Math.floor(this.random() * 2);         // 2 or 3
     const startPool: number[] = [0, 1, 2, 3, 4];                // root, 3rd, 5th, root+oct, 3rd+oct
-    const pitches: number[] = [startPool[Math.floor(Math.random() * startPool.length)]];
+    const pitches: number[] = [startPool[Math.floor(this.random() * startPool.length)]];
     // Pick a direction and mostly stay in it (creates arches and tumbles)
-    const dir = Math.random() < 0.55 ? 1 : -1;
+    const dir = this.random() < 0.55 ? 1 : -1;
     for (let i = 1; i < cellSize; i++) {
       // mostly move 1 chord tone (root→3rd, 3rd→5th, etc), occasional skip
-      const step = Math.random() < 0.75 ? 1 : 2;
+      const step = this.random() < 0.75 ? 1 : 2;
       // occasional direction flip
-      const thisDir = Math.random() < 0.2 ? -dir : dir;
+      const thisDir = this.random() < 0.2 ? -dir : dir;
       let next = pitches[i - 1] + step * thisDir;
       // Clamp to a friendly range: 0 (tonic) up to 5 (5th two octaves up)
       next = Math.max(0, Math.min(5, next));

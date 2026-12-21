@@ -3,8 +3,7 @@
  * at the top of an Instrument literal and keep the literal's own keys (gain,
  * pan, octaveOffset, room, ...) after it so they override the preset.
  *
- * Starting values are deliberately conservative; final levels are set by ear
- * per mood in the gain-staging pass.
+ * Each composer sets levels in the context of its arrangement.
  */
 import type { Instrument } from './types';
 
@@ -32,7 +31,7 @@ export const PRESET = {
   },
   /** FM bell / glass */
   fmBell: {
-    sound: 'sine', fmIndex: 4, fmH: 3.5, fmEnv: 3, fmDecay: 0.6,
+    sound: 'sine', fmIndex: 4, fmH: 3.5, fmEnv: 'exp', fmDecay: 0.6,
   },
   /** Sine sub with a touch of saturation so it survives small speakers */
   subBass: {
@@ -50,6 +49,6 @@ export const PRESET = {
   },
   /** FM bass (syro) */
   fmBass: {
-    sound: 'sine', fmIndex: 2.5, fmH: 1, fmEnv: 2, fmDecay: 0.3, distort: 0.1,
+    sound: 'sine', fmIndex: 2.5, fmH: 1, fmEnv: 'exp', fmDecay: 0.3, distort: 0.1,
   },
 } satisfies Record<string, Partial<Instrument>>;

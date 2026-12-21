@@ -1,9 +1,7 @@
 import type { Role } from './types';
 
-/** Default accent depth per role (only roles rendered on the 16-step grid use it). */
 export const DEFAULT_ACCENT: Partial<Record<Role, number>> = {
-  lead: 0.45,
-  arp: 0.55,
+  lead: 0.45, arp: 0.55, pulse: 0.75,
 };
 
 function stepWeight(i: number): number {
@@ -13,16 +11,19 @@ function stepWeight(i: number): number {
   return 0.66;
 }
 
-/**
- * Turn one bar's 16-step note string into a same-shaped gain string. Rests stay
- * rests; notes get `baseGain` scaled down on weaker metric positions by `depth`.
- */
+/** Mirror the rhythmic weights in the gain pattern. A note lasting four
+ * sixteenths (C4@4) gets one accent, not four separate note attacks. */
 export function accentBar(stepStr: string, baseGain: number, depth: number): string {
-  return stepStr
-    .split(' ')
-    .map((tok, i) => {
-      if (tok === '~') return '~';
-      return (baseGain * (1 - depth * (1 - stepWeight(i)))).toFixed(3);
-    })
-    .join(' ');
+  const tokens = stepStr.split(' ').map(token => {
+    const [note, weight] = token.split('@');
+    return { note, steps: Number(weight ?? 1) };
+  });
+  const total = tokens.reduce((sum, t) => sum + t.steps, 0);
+  let cursor = 0;
+  return tokens.map(({ note, steps }) => {
+    const weight = stepWeight(Math.round(cursor * 16 / total));
+    cursor += steps;
+    const gain = (baseGain * (1 - depth * (1 - weight))).toFixed(3);
+    return (note === '~' ? '~' : gain) + (steps > 1 ? `@${steps}` : '');
+  }).join(' ');
 }

@@ -10,10 +10,7 @@ import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
 import { PRESET } from './voices';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 const DNB_ROOTS: readonly NoteName[] = ['A', 'C', 'D', 'E', 'F', 'G', 'Bb'];
 
@@ -32,25 +29,28 @@ const DNB_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 6],       qualities: ['min7', 'maj7'],                 barsPerChord: 2 },
   // Goldie-esque i-VII-VI-iv
   { degrees: [0, 6, 5, 3], qualities: ['min7', 'maj7', 'maj7', 'min7'], barsPerChord: 1 },
+  { degrees: [3, 6, 2, 5], qualities: ['min7', 'dom7', 'maj7', 'maj7'], barsPerChord: 1 },
+  { degrees: [2, 1], qualities: ['maj7', 'min9'], barsPerChord: 2 },
 ];
 
-export class DnbComposer implements MoodComposer {
-  name = 'dnb';
+export class DnbComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'dnb';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    const root = pick(DNB_ROOTS);
+    const root = this.pick(DNB_ROOTS);
     // Dorian dominant for the modal jazz feel; minor as fallback
-    const scaleType: ScaleType = Math.random() < 0.65 ? 'dorian' : 'minor';
+    const scaleType: ScaleType = this.random() < 0.65 ? 'dorian' : 'minor';
     return { root, scaleType };
   }
 
   pickTempo(): number {
-    return 168 + Math.random() * 10;  // 168-178 BPM (liquid range)
+    return 168 + this.random() * 10;  // 168-178 BPM (liquid range)
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
+        groove: 'broken',
         // Reese-ish: synth bass with longer release for that growling sustain.
         ...PRESET.reeseBass,
         attack: 0.005,
@@ -58,7 +58,7 @@ export class DnbComposer implements MoodComposer {
         sustain: 0.5,
         release: 0.4,
         lpf: 1100,
-        gain: 0.32,
+        gain: 0.37,
         pan: 0.5,
         octaveOffset: -2,         // bass at octave 2 (sub-rumble)
       },
@@ -90,6 +90,11 @@ export class DnbComposer implements MoodComposer {
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[10, 4, 1], [14, 2, 2], [44, 4, 1]],
+          [[6, 4, 2], [28, 4, 0], [38, 4, 1], [46, 2, 2]],
+          [[12, 4, 2], [34, 6, 0], [44, 4, 1], [58, 6, 2]],
+        ],
         // Vibraphone sparkle — jazz-club texture above the chaos
         sound: 'gm_vibraphone',
         attack: 0.005,
@@ -112,7 +117,7 @@ export class DnbComposer implements MoodComposer {
         gain: 0.10,
         room: 0.4,
         delay: 0.20,
-        pan: 0.42,
+        pan: 0.32,
         octaveOffset: 0,
       },
       pulse: {
@@ -123,7 +128,7 @@ export class DnbComposer implements MoodComposer {
           attack: 0.001,
           release: 0.30,
           lpf: 2200,
-          gain: 0.72,
+          gain: 0.47,
           pan: 0.5,
         },
         snare: {
@@ -132,7 +137,7 @@ export class DnbComposer implements MoodComposer {
           attack: 0.002,
           release: 0.18,
           lpf: 3800,
-          gain: 0.42,
+          gain: 0.37,
           pan: 0.5,
           room: 0.30,
         },
@@ -141,8 +146,8 @@ export class DnbComposer implements MoodComposer {
           bank: 'RolandTR909',
           attack: 0.001,
           release: 0.04,
-          gain: 0.22,
-          pan: 0.55,
+          gain: 0.155,
+          pan: 0.6,
         },
         perc: {
           sound: 'cp',
@@ -158,13 +163,13 @@ export class DnbComposer implements MoodComposer {
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(DNB_PROGRESSIONS);
+    return this.pick(DNB_PROGRESSIONS);
   }
 
   buildArp(_scaleType: ScaleType): Motif {
     // Sparse jazzy 8th-note arp — fewer notes than trance/disco for liquid
     // breathability. 0-2-3-2 (root-fifth-seventh-fifth) hits the jazz tones.
-    const cycle = [0, 2, 3, 2];
+    const cycle = this.pick([[0, 2, 3, 2], [1, 2, 3, 2], [0, 3, 2, 1]]);
     const pitches = Array(8).fill(0).map((_, i) => cycle[i % cycle.length]);
     return { pitches, rhythm: pitches.map(() => 0.5), length: 4 };
   }
@@ -179,7 +184,7 @@ export class DnbComposer implements MoodComposer {
       { pitches: [1, 2, 3, 2, 1], rhythm: [0.5, 0.5, 0.5, 0.5, 1.5] }, // 3-5-7-5-3 wave
       { pitches: [0, 4, 3],       rhythm: [0.75, 0.75, 1.5] },      // 1-9-7 modal swell
     ];
-    const cell = pick(cellPool);
+    const cell = this.pick(cellPool);
     return { pitches: [...cell.pitches], rhythm: [...cell.rhythm], length: cell.rhythm.reduce((a, b) => a + b, 0) };
   }
 
@@ -226,6 +231,10 @@ export class DnbComposer implements MoodComposer {
       },
       // Fill: keep the ride going, double up the snare on beat 4, throw
       // a clap accent on the "and" of 4 to telegraph the next section.
+      answer: this.pick([
+        { kick: 'bd ~ ~ ~ ~ ~ ~ bd ~ ~ bd ~ ~ ~ ~ ~', hat: 'hh hh ~ hh hh hh hh ~ hh hh hh hh ~ hh hh hh' },
+        { snare: '~ ~ ~ ~ sd ~ ~ sd ~ ~ ~ ~ sd ~ ~ sd', hat: 'hh hh ~ hh hh ~ hh hh hh hh hh ~ hh ~ hh hh' },
+      ]),
       fill: {
         kick:  'bd ~ ~ ~ ~ ~ ~ ~ ~ ~ bd ~ ~ ~ ~ ~',
         snare: '~ ~ ~ ~ sd ~ ~ ~ ~ ~ sd sd sd sd sd sd',

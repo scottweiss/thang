@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   base: '/thang/',
   build: {
-    outDir: 'docs',
+    // docs/ also contains hand-written design notes. A build must never empty it.
+    outDir: 'dist',
+    rollupOptions: { input: { main: 'index.html', render: 'render.html' } },
   },
   optimizeDeps: {
     include: [
@@ -21,6 +23,7 @@ export default defineConfig({
     ],
   },
   test: {
+    include: ['src/**/*.test.ts'],
     alias: {
       '@kabelsalat/web': fileURLToPath(new URL('./src/engine2/test-support/kabelsalat-stub.ts', import.meta.url)),
     },

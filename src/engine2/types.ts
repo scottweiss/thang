@@ -7,7 +7,7 @@
  * self-contained Strudel pattern (no post-processing regex).
  */
 
-import type { NoteName, ScaleType, ChordQuality } from '../types';
+import type { Mood, NoteName, ScaleType, ChordQuality } from '../types';
 
 /**
  * A voicing role. Seven roles cover the polyphonic palette:
@@ -65,8 +65,8 @@ export interface Instrument {
   distort?: number;
   /** Phaser depth */
   phaser?: number;
-  /** FM envelope: depth and decay */
-  fmEnv?: number;
+  /** FM envelope: curve and decay */
+  fmEnv?: 'exp' | 'lin';
   fmDecay?: number;
   /** Micro-timing in seconds (positive = late) */
   nudge?: number;
@@ -76,6 +76,13 @@ export interface Instrument {
   bank?: string;
   /** Depth (0-1) of per-note velocity accents on grid-rendered roles; omit for the role default */
   accent?: number;
+  /** Optional second hit behind a kick or snare, sharing its timing. */
+  layer?: { sound: string; gain: number; nudge?: number };
+  /** Color responses over four bars, in sixteenths. Zero-based chord
+   * tones follow the local harmony, even for altered and suspended chords. */
+  responses?: [onset: number, length: number, tone: number][][];
+  /** Rhythmic articulation of a voice, chosen by the mood. */
+  groove?: 'offbeat' | 'octaves' | 'broken' | 'walk' | 'pickup' | 'stabs' | 'roll' | 'chop' | 'hold';
   /**
    * Voice-leading style for chord rendering. Most pads (Rhodes, halo,
    * polysynth) sound natural with `'free'` voice leading — inversions are
@@ -119,6 +126,8 @@ export interface PulseStrings {
  */
 export interface PulsePattern {
   baseline: PulseStrings;
+  /** Third-bar variation, independent of the last-bar transition fill. */
+  answer?: PulseStrings;
   fill?: PulseStrings;
 }
 
@@ -134,8 +143,9 @@ export interface Voicing {
 }
 
 /**
- * A melodic cell — 2 to 5 pitches expressed as scale degrees (0 = tonic,
- * 1 = second, 2 = third, ..., 7 = octave tonic, 9 = second above octave).
+ * A melodic cell with zero-based indices into the chord. Indices wrap
+ * into the next octave, so 3 means an octave root on a triad or a seventh
+ * on a seventh chord.
  *
  * The rhythm array gives each pitch's duration in beats (1 = quarter
  * note, 0.5 = eighth, 2 = half). Rests between notes are NOT represented
@@ -169,6 +179,8 @@ export interface Phrase {
    * For AABA over 4 bars: [true, true, false, true] (B = rest).
    */
   motifSlots: boolean[];
+  /** Stable random choices for the response notes and rhythmic ornaments. */
+  detail?: number;
   /** How the phrase ends harmonically */
   cadence: CadenceType;
   /** Drum pattern — rendered if voicing.pulse is defined and section includes 'pulse' */
@@ -201,16 +213,19 @@ export interface Swing {
   slicesPerBar: number;
 }
 
-export interface Piece {
+export interface Arrangement {
+  sections: Section[];
+  arpMotif?: Motif;
+}
+
+export interface Piece extends Arrangement {
   key: { root: NoteName; scaleType: ScaleType };
   tempo: number;           // BPM
   voicing: Voicing;
-  sections: Section[];
   /** Current position within the arc */
   currentSectionIdx: number;
   currentPhraseIdx: number;
-  /** Pieces evolve — keep the MoodComposer around for new sections/phrases */
-  moodName: string;
+  moodName: Mood;
   /** Optional swing feel applied to the whole rendered phrase */
   swing?: Swing;
 }

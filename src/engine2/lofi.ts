@@ -10,25 +10,15 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
-
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+import { ComposerRandom } from './random';
 
 /** Warm keys — lofi lives in C/F/Bb/Eb major territory, plus A minor for color */
 const LOFI_ROOTS: readonly NoteName[] = ['C', 'F', 'Bb', 'Eb', 'D', 'G', 'A'];
 
-// Weighted: major more common than minor for canonical lofi
-function pickLofiKey(): { root: NoteName; scaleType: ScaleType } {
-  const root = pick(LOFI_ROOTS);
-  const scaleType: ScaleType = Math.random() < 0.75 ? 'major' : 'minor';
-  return { root, scaleType };
-}
-
 /**
  * Jazz-flavored progressions. Extended qualities land consonantly because
  * Performer resolves motif pitches against the current chord root. Over
- * min9/maj7, the motif's 0/2/4/6 pitches are root/3rd/5th/7th of that
+ * min9/maj7, the motif's 0/1/2/3 pitches are root/3rd/5th/7th of that
  * chord — all chord tones.
  */
 const LOFI_PROGRESSIONS: readonly Progression[] = [
@@ -42,13 +32,15 @@ const LOFI_PROGRESSIONS: readonly Progression[] = [
   { degrees: [0, 2, 3, 4], qualities: ['add9',  'min7', 'maj7', 'dom7'], barsPerChord: 1 },
   // ii-V-I (half-time feel): each 2 bars
   { degrees: [1, 4],       qualities: ['min9',  'dom7'],                 barsPerChord: 2 },
+  { degrees: [2, 5, 1, 4], qualities: ['min7', 'min7', 'min9', 'dom7'], barsPerChord: 1 },
+  { degrees: [3, 2, 5, 0], qualities: ['maj7', 'min7', 'min7', 'maj7'], barsPerChord: 1 },
 ];
 
-export class LofiComposer implements MoodComposer {
-  name = 'lofi';
+export class LofiComposer extends ComposerRandom implements MoodComposer {
+  readonly name = 'lofi';
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
-    return pickLofiKey();
+    return { root: this.pick(LOFI_ROOTS), scaleType: this.random() < 0.75 ? 'major' : 'minor' };
   }
 
   swing(): Swing | null {
@@ -56,19 +48,20 @@ export class LofiComposer implements MoodComposer {
   }
 
   pickTempo(): number {
-    return 75 + Math.random() * 17;  // 75-92 BPM
+    return 75 + this.random() * 17;  // 75-92 BPM
   }
 
   pickVoicing(): Voicing {
     return {
       bass: {
+        groove: 'walk',
         sound: 'gm_acoustic_bass',
         attack: 0.01,
         decay: 0.5,
         sustain: 0.25,
         release: 0.35,
         lpf: 800,
-        gain: 0.28,
+        gain: 0.35,
         pan: 0.5,
         octaveOffset: -2,
       },
@@ -79,7 +72,7 @@ export class LofiComposer implements MoodComposer {
         sustain: 0.35,
         release: 0.8,
         lpf: 2400,
-        gain: 0.20,
+        gain: 0.24,
         room: 0.40,
         pan: 0.5,
         octaveOffset: -1,
@@ -93,10 +86,15 @@ export class LofiComposer implements MoodComposer {
         lpf: 2600,
         gain: 0.16,
         room: 0.3,
-        pan: 0.55,
+        pan: 0.68,
         octaveOffset: 0,
       },
       color: {
+        responses: [
+          [[14, 2, 2], [26, 6, 1], [54, 6, 2]],
+          [[8, 4, 1], [42, 4, 2], [46, 2, 1]],
+          [[18, 6, 2], [28, 4, 0], [58, 4, 1]],
+        ],
         sound: 'gm_vibraphone',
         attack: 0.01,
         release: 1.8,
@@ -119,7 +117,7 @@ export class LofiComposer implements MoodComposer {
         gain: 0.09,
         room: 0.45,
         delay: 0.18,
-        pan: 0.42,
+        pan: 0.33,
         octaveOffset: 0,
       } satisfies Instrument,
       pulse: {
@@ -129,7 +127,7 @@ export class LofiComposer implements MoodComposer {
           attack: 0.001,
           release: 0.25,
           lpf: 2000,
-          gain: 0.55,
+          gain: 0.49,
           pan: 0.5,
         },
         snare: {
@@ -149,7 +147,7 @@ export class LofiComposer implements MoodComposer {
           nudge: -0.004,
           attack: 0.001,
           release: 0.05,
-          gain: 0.18,
+          gain: 0.135,
           pan: 0.55,
         },
       },
@@ -157,7 +155,7 @@ export class LofiComposer implements MoodComposer {
   }
 
   buildProgression(_scaleType: ScaleType): Progression {
-    return pick(LOFI_PROGRESSIONS);
+    return this.pick(LOFI_PROGRESSIONS);
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
@@ -170,9 +168,8 @@ export class LofiComposer implements MoodComposer {
       [3, 2, 1, 0],       // 7-5-3-1 falling (classic jazz motion)
       [0, 2, 1, 2],       // 1-5-3-5 bouncing
     ];
-    const pitches = pick(cellPool);
-    // Laid-back eighths — Strudel-level swing would require explicit triplets;
-    // v1 leans on timbre (Rhodes + acoustic bass) for the lofi feel.
+    const pitches = this.pick(cellPool);
+    // The performer applies swing to the whole ensemble after arranging the eighths.
     const rhythm = pitches.map(() => 0.5);
     return { pitches: [...pitches], rhythm, length: pitches.length * 0.5 };
   }
@@ -180,9 +177,9 @@ export class LofiComposer implements MoodComposer {
   buildArp(_scaleType: ScaleType): Motif {
     // 8 eighth-note Rhodes noodle — 1-3-5-3 cycling. Soft-spoken motion
     // underneath the sparse jazz-guitar lead.
-    const cycle = [0, 1, 2, 1];
+    const cycle = this.pick([[0, 1, 2, 1], [1, 2, 3, 2], [0, 2, 1, 3]]);
     const pitches = Array(8).fill(0).map((_, i) => cycle[i % cycle.length]);
-    return { pitches, rhythm: pitches.map(() => 0.5), length: 4 };
+    return { pitches: pitches.slice(0, 6), rhythm: [0.75, 0.25, 0.5, 1, 0.5, 1], length: 4 };
   }
 
   sectionShape(type: SectionType): SectionShape {
@@ -225,6 +222,10 @@ export class LofiComposer implements MoodComposer {
       },
       // Fill: keep kick on 1 & 3 (preserve the pocket), add snare drag at
       // the end of the bar — feels like a hand-played fill, not a stop.
+      answer: this.pick([
+        { kick: 'bd ~ ~ bd ~ bd ~ ~', hat: 'hh hh ~ hh hh ~ hh ~' },
+        { kick: 'bd ~ ~ ~ bd ~ ~ bd', hat: 'hh ~ hh ~ hh hh ~ hh' },
+      ]),
       fill: {
         kick:  'bd ~ ~ ~ bd ~ ~ ~',
         snare: '~ ~ sd ~ ~ sd sd sd',

@@ -55,28 +55,19 @@ function candidateVoicings(
   high: Pitch,
 ): Pitch[][] {
   const intervals = CHORD_INTERVALS[quality];
-  const n = intervals.length;
-
-  // Anchor the root to the closest octave >= low.
-  const startRoots: Pitch[] = [];
-  let r = ((rootPc - low) % 12 + 12) % 12 + low;
-  while (r <= high) { startRoots.push(r); r += 12; }
-
   const out: Pitch[][] = [];
-  for (const root of startRoots) {
-    // For each inversion, place the chord tones above `root` such that
-    // each tone sits at-or-above the previous one (close voicing).
-    for (let inv = 0; inv < n; inv++) {
-      const voicing: Pitch[] = [];
-      let cursor = root;
-      for (let i = 0; i < n; i++) {
-        const interval = intervals[(inv + i) % n];
-        // Find the next pitch with this pitch class >= cursor
-        const targetPc = (rootPc + interval) % 12;
-        let p = cursor;
-        while (((p % 12) + 12) % 12 !== targetPc) p++;
-        voicing.push(p);
-        cursor = p;
+  // Start each inversion at its own lowest possible pitch, even when the
+  // theoretical root of that voicing would fall below the register window.
+  for (let i = 0; i < intervals.length; i++) {
+    const bassPc = (rootPc + intervals[i]) % 12;
+    const first = low + ((bassPc - low) % 12 + 12) % 12;
+    for (let bass = first; bass <= high; bass += 12) {
+      const voicing = [bass];
+      for (let j = 1; j < intervals.length; j++) {
+        const interval = intervals[(i + j) % intervals.length];
+        const prev = voicing[j - 1];
+        const distance = ((rootPc + interval - prev) % 12 + 12) % 12;
+        voicing.push(prev + (distance || 12));
       }
       if (voicing[voicing.length - 1] <= high) out.push(voicing);
     }
@@ -130,10 +121,13 @@ export function smoothVoicing(
   }
   if (!prev || prev.length === 0) {
     const target = (low + high) / 2;
+    // Center the whole voicing, not its lowest note. Otherwise even a
+    // mid-register backing chord can mask a high lead.
+    const distance = (c: Pitch[]) => Math.abs(c.reduce((a, b) => a + b) / c.length - target);
     let best = candidates[0];
-    let bestScore = Math.abs(best[0] - target);
+    let bestScore = distance(best);
     for (const c of candidates) {
-      const score = Math.abs(c[0] - target);
+      const score = distance(c);
       if (score < bestScore) { best = c; bestScore = score; }
     }
     return best;

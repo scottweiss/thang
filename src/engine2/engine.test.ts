@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Engine2, hasEngine2 } from './engine';
+import { evalPattern } from './test-support/strudel-eval';
+import type { Pattern } from '@strudel/web';
 
 describe('engine2', () => {
   it('has a composer for every mood (full catalog coverage)', () => {
@@ -26,7 +28,8 @@ describe('engine2', () => {
     e.advance(barSec * 17);  // through intro + build into peak
     const pattern = e.getPattern();
     // Atmospheric pad + sax + vibraphone characteristic of liquid DnB
-    expect(pattern).toMatch(/gm_pad_halo|gm_alto_sax|gm_vibraphone/);
+    expect(pattern).toContain('gm_alto_sax');
+    expect(pattern).toContain('gm_vibraphone');
     // Amen-style: kick on 1 and "and of 3" within a 16-step bar
     expect(pattern).toMatch(/bd ~ ~ ~ ~ ~ ~ ~ ~ ~ bd ~ ~ ~ ~ ~/);
     // Snare on 2 and 4 in 16-step grid
@@ -86,7 +89,7 @@ describe('engine2', () => {
     for (let i = 0; i < 10; i++) {
       e.advance(barSec * 4);
       const p = e.getPattern();
-      expect(p).not.toMatch(/"bd"|"sd"|"hh"/);
+      expect(p).not.toContain(".tag('pulse')");
     }
   });
 
@@ -145,7 +148,9 @@ describe('engine2', () => {
     e.advance(barSec * 20);
     const pattern = e.getPattern();
     // Instruments should appear in the Strudel code
-    expect(pattern).toMatch(/sine|gm_pad_warm|gm_lead_2_sawtooth|gm_celesta/);
+    for (const sound of ['sine', 'supersaw', 'triangle', 'gm_marimba', 'square']) {
+      expect(pattern).toContain(`.sound("${sound}")`);
+    }
   });
 
   it('Downtempo uses halftime drums + warm pad at peak', () => {
@@ -170,12 +175,14 @@ describe('engine2', () => {
     for (let i = 0; i < 10; i++) {
       e.advance(barSec * 4);
       const p = e.getPattern();
-      expect(p).not.toMatch(/"bd"|"sd"|"hh"/);
+      expect(p).not.toContain(".tag('pulse')");
       expect(p).not.toMatch(/sound\("bd/);
     }
     // Peak should include piano and accordion
-    const peakPattern = e.getPattern();
-    expect(peakPattern).toMatch(/gm_acoustic_grand_piano|gm_accordion/);
+    const peakPattern = e.renderAt(2, 0);
+    for (const voice of ['gm_piano', 'gm_accordion', 'gm_celesta', 'gm_cello']) {
+      expect(peakPattern).toContain(voice);
+    }
   });
 
   it('Blockhead has boom-bap pulse with gritty Rhodes at peak', () => {
@@ -200,10 +207,12 @@ describe('engine2', () => {
     for (let i = 0; i < 10; i++) {
       e.advance(barSec * 4);
       const p = e.getPattern();
-      expect(p).not.toMatch(/"bd"|"sd"|"hh"/);
+      expect(p).not.toContain(".tag('pulse')");
     }
-    const peakPattern = e.getPattern();
-    expect(peakPattern).toMatch(/gm_music_box|gm_celesta/);
+    const peakPattern = e.renderAt(2, 0);
+    expect(peakPattern).toContain('gm_music_box');
+    expect(peakPattern).toContain('gm_celesta');
+    expect(peakPattern).toContain('gm_orchestral_harp');
   });
 
   it('Xtal uses modal (mixolydian/lydian/major) + drums at peak', () => {
@@ -215,7 +224,8 @@ describe('engine2', () => {
     e.advance(barSec * 17);
     const pattern = e.getPattern();
     expect(pattern).toMatch(/\bbd\b/);
-    expect(pattern).toMatch(/gm_pad_polysynth|gm_synth_strings_1|gm_glockenspiel/);
+    expect(pattern).toContain('gm_voice_oohs');
+    expect(pattern).toContain('gm_glockenspiel');
   });
 
   it('Syro has polyrhythmic drums including perc/clap at peak', () => {
@@ -235,27 +245,18 @@ describe('engine2', () => {
   // === Foundational-five upgrades ===
 
   describe('voice leading', () => {
-    it('chord upper voices move by small intervals between bars', () => {
-      // Pick lofi: extended-harmony progressions across 4 bars are the worst-case
-      // for naive root-position rendering. With voice leading, consecutive chord
-      // bars should share at least one common pitch class or move by step.
-      const e = new Engine2('lofi');
-      const barSec = (60 / e.getTempo()) * 4;
-      e.advance(barSec * 17);  // peak phrase 0
-      const pattern = e.getPattern();
-      // Find the chord layer's note pattern: `note("[chord1] [chord2] [chord3] [chord4]")`
-      const chordLine = pattern.match(/note\("\[([^\]]+)\] \[([^\]]+)\] \[([^\]]+)\] \[([^\]]+)\]"\)/);
-      // The motif (lead) layer is also bracket-grouped; the chord layer is the
-      // one whose first chord has multiple comma-separated notes.
-      const allChordLines = [...pattern.matchAll(/note\("\[([^\]]+)\][^"]*"\)/g)]
-        .map(m => m[1])
-        .filter(s => s.includes(','));
-      expect(allChordLines.length).toBeGreaterThan(0);
-      // Just sanity-check that adjacent voicings share a pitch class — strong
-      // signal that voice leading is active rather than pure parallel motion.
-      // (We don't enforce a specific distance metric — that would make the
-      //  test brittle to mood-specific register choices.)
-      expect(chordLine).toBeTruthy();
+    it('sustains common tones and moves the remaining voices by step through ii–V–I–vi', async () => {
+      const engine = new Engine2('lofi', 1);
+      engine.setRoot('C');
+      const pattern: Pattern = await evalPattern(engine.renderAt(2, 0));
+      const keys = pattern.queryArc(0, 4).filter(h => h.hasOnset() && h.context.tags?.includes('chord'));
+      const chords = [0, 1, 2, 3].map(bar =>
+        keys.filter(h => Number(h.whole.begin) === bar).map(h => h.value.note).sort());
+      // Check the actual attacks in the renderer, including the octaves.
+      expect(chords).toEqual([
+        ['A3', 'C4', 'D4', 'F4'], ['G3', 'B3', 'D4', 'F4'],
+        ['G3', 'B3', 'C4', 'E4'], ['G3', 'A3', 'C4', 'E4'],
+      ].map(chord => chord.sort()));
     });
   });
 
@@ -276,7 +277,7 @@ describe('engine2', () => {
       const peak = piece.sections.find(s => s.type === 'peak')!;
       const lastPhrase = peak.phrases[peak.phrases.length - 1];
       const lastQuality = lastPhrase.chordQualities[lastPhrase.chordQualities.length - 1];
-      expect(lastQuality).toBe('maj7');
+      expect(lastQuality).toBe(piece.key.scaleType === 'major' ? 'maj7' : 'min7');
     });
 
     it('half cadence on intro/build leans to V (engine post-processes)', () => {
@@ -331,8 +332,6 @@ describe('engine2', () => {
     it('section\'s last phrase includes fill content on the final bar', () => {
       // Lofi has a fill defined; force into the last phrase of peak.
       const e = new Engine2('lofi');
-      // peak is 16 bars / 4 phrases; last phrase starts at bar 16+8+8=32. Fast-forward.
-      const barSec = (60 / e.getTempo()) * 4;
       // Skip directly to the last phrase of peak via skipPhrase().
       // Sections: intro(2 phrases), build(2), peak(4) → seek to peak phrase 3.
       e.skipSection();  // build
@@ -363,7 +362,8 @@ describe('engine2', () => {
       const barSec = (60 / e.getTempo()) * 4;
       e.advance(barSec * 17);  // intro 8 + build 8 = 16; +1 puts us in peak
       const pattern = e.getPattern();
-      expect(pattern).toMatch(/gm_lead_3_calliope/);
+      expect(pattern).toContain('.sound("square")');
+      expect(pattern).toContain('.lpattack(0.018)');
     });
 
     it('Disco peak has both pad strings AND synth arp under the brass', () => {
@@ -381,7 +381,8 @@ describe('engine2', () => {
       const barSec = (60 / e.getTempo()) * 4;
       e.advance(barSec * 17);
       const pattern = e.getPattern();
-      expect(pattern).toMatch(/gm_pad_warm/);   // pad
+      expect(pattern).toContain('.sound("supersaw")');
+      expect(pattern).toContain(".tag('pad')");
       expect(pattern).toMatch(/gm_epiano2/);    // chord (Rhodes) still present
     });
 
@@ -391,8 +392,9 @@ describe('engine2', () => {
       for (let i = 0; i < 10; i++) {
         e.advance(barSec * 4);
         const p = e.getPattern();
-        expect(p).not.toMatch(/"bd"|"sd"|"hh"/);
-        expect(p).not.toMatch(/gm_lead_/);
+        expect(p).not.toContain(".tag('pulse')");
+        expect(p).not.toContain(".tag('lead')");
+        expect(p).not.toContain(".tag('arp')");
       }
     });
   });
@@ -480,7 +482,7 @@ describe('engine2 cycle clock', () => {
     const e = new Engine2('trance');
     e.beginAt(12);
     const code = e.getScheduledCode();
-    expect(code).toContain(`setCps(${(e.getTempo() / 240).toFixed(4)})`);
+    expect(code).toContain(`setCps(${e.getTempo() / 240})`);
     expect(code).toContain('arrange(');
     expect(code).toContain('.late(12)');
   });
