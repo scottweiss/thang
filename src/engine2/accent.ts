@@ -4,7 +4,7 @@ export const DEFAULT_ACCENT: Partial<Record<Role, number>> = {
   lead: 0.45, arp: 0.55, pulse: 0.75,
 };
 
-function stepWeight(i: number): number {
+export function stepWeight(i: number): number {
   if (i % 16 === 0) return 1;
   if (i % 4 === 0) return 0.9;
   if (i % 2 === 0) return 0.78;

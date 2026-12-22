@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { accentBar } from './accent';
-import { Engine2 } from './engine';
-import { renderPhrase } from './performer';
+import { Engine2, ENGINE2_MOODS } from './engine';
+import { decorate, renderPhrase, voiceOf } from './performer';
 import { evalPattern, onsets } from './test-support/strudel-eval';
 
 describe('accentBar', () => {
@@ -147,5 +147,28 @@ describe('drum kits', () => {
     for (let i = 0; i < 2; i++) e.skipSection();
     const p = e.getPattern();
     expect((p.match(/\.duckorbit\(/g) ?? []).length).toBe(1);
+  });
+});
+
+describe('playing a part by hand', () => {
+  it('gives a live note the same patch as the written part, in every mood', async () => {
+    for (const mood of ENGINE2_MOODS) {
+      for (const seed of [3, 77, 4021]) {
+        const { voicing } = new Engine2(mood, seed).getPiece();
+        for (const role of ['lead', 'color'] as const) {
+          const inst = voicing[role];
+          if (!inst) continue;
+          const [written] = onsets(await evalPattern(decorate('note("60")', inst, 1)), 0, 1);
+          const { duration, ...live } = voiceOf(inst, 60);
+          expect(duration).toBe(0);
+          for (const [name, value] of Object.entries({ ...live, ...written.value })) {
+            const expected = written.value[name];
+            const label = `${mood} ${role} ${name}`;
+            if (typeof expected === 'number') expect(Math.abs((live[name] as number) - expected), label).toBeLessThan(name === 'cutoff' ? 0.51 : 6e-4);
+            else expect(live[name], label).toEqual(expected ?? value);
+          }
+        }
+      }
+    }
   });
 });

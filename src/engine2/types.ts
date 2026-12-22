@@ -160,6 +160,25 @@ export interface Motif {
 
 export type CadenceType = 'open' | 'half' | 'closed';
 
+/** A melody note in sixteenths and diatonic steps above the tonic. */
+export interface TuneNote {
+  at: number;
+  len: number;
+  step: number;
+}
+
+/** What a phrase does with the listener's hook. */
+export type Development =
+  | 'statement' | 'sequence' | 'mirror' | 'echo' | 'fragments' | 'halftime' | 'hint' | 'climb' | 'return';
+
+/** One phrase of the hook. The detail voice plays the answer, and takes the
+ * whole tune in sections where the lead is resting. */
+export interface Tune {
+  kind: Development;
+  lead: TuneNote[];
+  answer: TuneNote[];
+}
+
 /**
  * A Phrase is a self-contained 4-bar (or 8-bar) musical statement with
  * its own chord progression and motivic content. When the piece advances,
@@ -181,6 +200,8 @@ export interface Phrase {
   motifSlots: boolean[];
   /** Stable random choices for the response notes and rhythmic ornaments. */
   detail?: number;
+  /** Replaces the motif when the piece is written around a hook. */
+  tune?: Tune;
   /** How the phrase ends harmonically */
   cadence: CadenceType;
   /** Drum pattern — rendered if voicing.pulse is defined and section includes 'pulse' */
@@ -219,6 +240,8 @@ export interface Arrangement {
 }
 
 export interface Piece extends Arrangement {
+  /** Two bars of melody supplied by the listener. */
+  hook?: TuneNote[];
   key: { root: NoteName; scaleType: ScaleType };
   tempo: number;           // BPM
   voicing: Voicing;

@@ -1,12 +1,19 @@
 import type { Mood, NoteName } from '../types';
+import { MOOD_LEVEL } from './levels';
 import * as audio from '../strudel/bridge';
 import { Engine2, type EngineSnapshot } from './engine';
+import { stepPitch, type Hook } from './hook';
+import { voiceOf } from './performer';
 import { sanitizeCycle } from './schedule';
 import { defaultMix, type Mix } from './mix';
 import type { Patches } from './patches';
+import { freshSeed } from './random';
 import { fromTake, takeOf, type Take } from './take';
 
-export type Transport = 'ready' | 'loading' | 'playing' | 'paused' | 'error';
+export type Transport = 'ready' | 'loading' | 'playing' | 'paused' | 'listening' | 'error';
+
+const BEAT = 0.25;
+const BAR = 1;
 
 export interface RuntimeState extends EngineSnapshot {
   elapsed: number;
@@ -41,6 +48,7 @@ export class Engine2Runtime {
   private prevSection = '';
   private session = 0;
   private fallback = false;
+  private pressed = new Set<string>();
 
   constructor(take?: Take | null) {
     this.engine = take ? fromTake(take) : new Engine2('downtempo');
@@ -86,6 +94,7 @@ export class Engine2Runtime {
       await audio.initStrudel(this.tick, this.onClosed);
       if (session !== this.session) return;
       audio.setMix(this.mix);
+      audio.setLevel(MOOD_LEVEL[this.engine.getMood()]);
       this.warmSamples();
       if (!this.canResume) {
         this.engine.beginAt(0);
@@ -155,69 +164,89 @@ export class Engine2Runtime {
   }
 
   /** With a paused clock a manual jump discards the queued old notes.
-   * While playing, keep the clock running and anchor after its lookahead. */
-  private anchor(): number {
-    if (this.status === 'playing') return audio.nextCycle();
-    if (this.canResume) {
-      audio.hush();
-      this.canResume = false;
+   * While playing, keep the clock running and anchor after its lookahead,
+   * on the next line of the grid. The old music fills the gap. */
+  private jump(move: (cycle: number) => void, grid = BEAT): void {
+    if (this.status === 'playing') {
+      const old = this.engine;
+      const origin = old.getPhraseStartCycle();
+      const outgoing = grid ? old.sounding(audio.queriedUntil()) : undefined;
+      move(audio.nextCycle(origin, grid));
+      this.engine.leadIn(outgoing);
+      return;
     }
-    return 0;
+    this.rewind();
+    move(0);
   }
 
+  private rewind(): void {
+    if (!this.canResume) return;
+    audio.hush();
+    this.canResume = false;
+  }
+
+  /** A hook belongs to the listener, so it moves to the next band. */
   setMood(mood: Mood): void {
-    if (mood !== this.engine.getMood()) this.load(takeOf(new Engine2(mood)));
+    if (mood !== this.engine.getMood()) this.load(takeOf(new Engine2(mood, freshSeed(), 0, this.engine.getHook())));
   }
 
   regenerate(): void {
-    const engine = new Engine2(this.engine.getMood());
+    const engine = new Engine2(this.engine.getMood(), freshSeed(), 0, this.engine.getHook());
     this.load(takeOf(engine, this.mix, this.patches));
   }
 
   load(take: Take): void {
     const engine = fromTake(take);
-    engine.beginAt(this.anchor());
-    this.engine = engine;
+    // One clock cannot play two tempos. Such a change starts straight away.
+    this.jump(cycle => {
+      engine.beginAt(cycle);
+      this.engine = engine;
+    }, engine.getTempo() === this.engine.getTempo() ? BEAT : 0);
     this.startedAt = audio.nowSeconds();
     this.mix = playableMix(engine, take.mix);
     this.patches = take.patches;
     this.fallback = false;
     audio.setMix(this.mix);
+    audio.setLevel(MOOD_LEVEL[engine.getMood()]);
     this.warmSamples();
     this.refresh(true);
   }
 
   skipPhrase(): void {
-    this.engine.skipPhrase(this.anchor());
+    this.jump(cycle => this.engine.skipPhrase(cycle));
     this.refresh(true);
   }
 
   previousPhrase(): void {
-    this.engine.previousPhrase(this.anchor());
+    this.jump(cycle => this.engine.previousPhrase(cycle));
     this.refresh(true);
   }
 
   skipSection(): void {
-    this.engine.skipSection(this.anchor());
+    this.jump(cycle => this.engine.skipSection(cycle));
     this.refresh(true);
   }
 
   seek(index: number, phrase = 0): void {
     if (!this.sections()[index]?.phrases[phrase]) return;
-    this.engine.seekSection(index, this.anchor(), phrase);
+    this.jump(cycle => this.engine.seekSection(index, cycle, phrase));
     this.refresh(true);
   }
 
   varyPhrase(): () => void {
     const engine = this.engine;
     const { sectionIndex, phraseIndex } = engine.snapshot();
-    const undo = engine.varyPhrase();
-    engine.beginAt(this.anchor());
+    let undo = () => false;
+    this.jump(cycle => {
+      undo = engine.varyPhrase();
+      engine.beginAt(cycle);
+    });
     this.refresh(true);
     return () => {
-      if (this.engine !== engine || !undo()) return;
+      if (this.engine !== engine) return;
       const now = engine.snapshot();
-      if (now.sectionIndex === sectionIndex && now.phraseIndex === phraseIndex) engine.beginAt(this.anchor());
+      if (now.sectionIndex !== sectionIndex || now.phraseIndex !== phraseIndex) undo();
+      else this.jump(cycle => { if (undo()) engine.beginAt(cycle); });
       this.refresh(true);
     };
   }
@@ -234,9 +263,101 @@ export class Engine2Runtime {
   }
 
   setRoot(root: NoteName): void {
-    this.engine.setRoot(root);
-    this.engine.beginAt(this.anchor());
+    this.jump(cycle => {
+      this.engine.setRoot(root);
+      this.engine.beginAt(cycle);
+    });
     this.refresh(true);
+  }
+
+  /** The cycle on which the current phrase began. */
+  phraseStart(): number {
+    return this.engine.getPhraseStartCycle();
+  }
+
+  hook(): Hook | undefined {
+    return this.engine.getHook();
+  }
+
+  /** An edit is heard from the next note on. A finished tune is worth a
+   * proper entrance: cue the full band on the next bar line. */
+  setHook(hook: Hook | undefined, { root, cue = false }: { root?: NoteName; cue?: boolean } = {}): void {
+    const write = () => {
+      this.engine.setHook(hook);
+      if (root) this.engine.setRoot(root);
+    };
+    if (cue) {
+      this.jump(cycle => {
+        write();
+        this.engine.seekSection(this.sections().findIndex(s => s.type === 'peak'), cycle);
+      }, BAR);
+    } else write();
+    this.refresh(true);
+  }
+
+  /** Someone plays a step by hand. The first touch may have to open the
+   * audio device. A paused clock has to let go of its queued notes. */
+  async press(id: string, step: number, velocity = 0.8): Promise<void> {
+    if (this.status === 'loading') return;
+    if (this.status === 'paused') {
+      this.rewind();
+      this.engine.beginAt(0);
+      this.status = 'ready';
+      this.emit();
+    }
+    this.pressed.add(id);
+    if (this.status !== 'playing') {
+      const touched = performance.now();
+      await audio.initStrudel(this.tick, this.onClosed);
+      audio.setLevel(MOOD_LEVEL[this.engine.getMood()]);
+      this.warmSamples();
+      // Better silence than a note long after a quick tap.
+      if (!this.pressed.has(id) && performance.now() - touched > 300) return;
+    }
+    const { voicing, key, tempo } = this.engine.getPiece();
+    const role = voicing.lead ? 'lead' : 'color';
+    const inst = voicing[role]!;
+    const midi = stepPitch(step, key.root, key.scaleType, 4 + (inst.octaveOffset ?? 0));
+    // A written part is balanced against the band. The player has to hear
+    // themselves over it, and even more so alone.
+    const gain = Math.max(0.13, inst.gain) * (0.5 + velocity * 0.65) * (this.status === 'playing' ? 2 : 3);
+    audio.holdNote(id, voiceOf({ ...inst, gain }, midi), role, tempo);
+    if (!this.pressed.has(id)) audio.releaseNote(id);
+  }
+
+  release(id: string): void {
+    this.pressed.delete(id);
+    audio.releaseNote(id);
+  }
+
+  /** Make room for a hum. The music stops, and the device stays open. */
+  async listen(receive?: (samples: Float32Array) => void): Promise<{ sampleRate: number; close(): void }> {
+    ++this.session;
+    this.rewind();
+    this.engine.beginAt(0);
+    this.status = 'listening';
+    const session = this.session;
+    this.emit();
+    try {
+      await audio.initStrudel(this.tick, this.onClosed);
+      this.warmSamples();
+      const microphone = receive ? await audio.listen(receive) : { sampleRate: 0, close() {} };
+      if (session !== this.session) {
+        microphone.close();
+        throw new DOMException('Cancelled', 'AbortError');
+      }
+      return microphone;
+    } catch (error) {
+      if (session === this.session) this.endListening();
+      throw error;
+    }
+  }
+
+  endListening(): void {
+    if (this.status !== 'listening') return;
+    ++this.session;
+    this.status = 'ready';
+    this.emit();
   }
 
   setSwing(amount: number): void {

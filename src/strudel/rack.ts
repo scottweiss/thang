@@ -27,6 +27,23 @@ export function roleOf(hap: Hap): Role {
   return (hap.context.tags?.[0] ?? (hap.value.bank ? 'pulse' : 'chord')) as Role;
 }
 
+/** A sounding note, for anything that wants to draw it. */
+export interface NoteEvent {
+  role: Role;
+  midi: number;
+  /** Seconds on the audio clock. */
+  time: number;
+  duration: number;
+  live: boolean;
+}
+
+interface Held {
+  released?: number;
+  fader?: GainNode;
+  sound?: Sound;
+  fade: number;
+}
+
 /** Native synth substitutions keep every part playable before a soundfont
  * arrives. The next attack uses the sample without cutting a held note. */
 function substitute(name: string, voice: Voice): string {
@@ -51,9 +68,16 @@ export class AudioRack {
   readonly samples: SampleBank;
   readonly analyser: AnalyserNode;
   readonly recent?: RecentMix;
+  /** Follows the music itself. The other analyser follows the volume. */
+  readonly scene: AnalyserNode;
+  onNote?: (note: NoteEvent) => void;
+  private level: GainNode;
   private volume: GainNode;
   private mix: Mix = defaultMix();
   private voices = new Map<GainNode, Role>();
+  private held = new Map<string, Held>();
+  /** Voices of the outgoing music end here, even if they start later. */
+  private cut = 0;
 
   constructor(private ctx: BaseAudioContext, private web: Strudel, private worklets: boolean) {
     this.samples = new SampleBank(ctx);
@@ -67,8 +91,11 @@ export class AudioRack {
     const limiter = new WaveShaperNode(ctx, { curve: peakCurve() });
     this.volume = new GainNode(ctx, { gain: 0.8 });
     this.analyser = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0.68 });
+    this.level = new GainNode(ctx, { gain: 1 });
+    this.scene = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0.68 });
+    limiter.connect(this.scene);
     gain.disconnect();
-    gain.connect(compressor).connect(trim).connect(limiter).connect(this.volume).connect(this.analyser).connect(ctx.destination);
+    gain.connect(this.level).connect(compressor).connect(trim).connect(limiter).connect(this.volume).connect(this.analyser).connect(ctx.destination);
     // Keep recent audio independent of monitor volume and offline rendering.
     // Failure to install an optional tap must never block the first note.
     if (ctx instanceof AudioContext && ctx.audioWorklet) {
@@ -83,6 +110,14 @@ export class AudioRack {
     this.volume.gain.setTargetAtTime(level, this.ctx.currentTime, 0.015);
   }
 
+  /** Moods are written at different densities. Bring them to one loudness
+   * ahead of the compressor, so changing the mood is not a volume jump. */
+  setLevel(decibels: number): void {
+    const gain = 10 ** (decibels / 20);
+    if (this.ctx instanceof OfflineAudioContext) this.level.gain.value = gain;
+    else this.level.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.03);
+  }
+
   setMix(mix: Mix): void {
     this.mix = mix;
     for (const [gain, role] of this.voices) {
@@ -92,11 +127,44 @@ export class AudioRack {
 
   /** Fade existing voices on a seek. Normal phrase changes leave tails intact. */
   release(at = this.ctx.currentTime): void {
-    for (const [gain] of this.voices) {
-      gain.gain.cancelScheduledValues(at);
-      gain.gain.setTargetAtTime(0, at, 0.009);
-    }
+    this.cut = at;
+    for (const [gain] of this.voices) this.fade(gain, at);
     this.voices.clear();
+  }
+
+  private fade(gain: GainNode, at: number, time = 0.009): void {
+    gain.gain.cancelScheduledValues(at);
+    gain.gain.setTargetAtTime(0, at, time);
+  }
+
+  /** Sound a note until `letGo`. It uses the arrangement's own instrument,
+   * effects and master, so it belongs to the mix and to a live recording. */
+  async hold(id: string, voice: Voice, role: Role, cps: number): Promise<void> {
+    this.letGo(id);
+    const held: Held = { fade: Math.min(0.4, Number(voice.release ?? 0.2) / 3) };
+    this.held.set(id, held);
+    // Building the voice takes a moment. An onset in the past is discarded.
+    const time = this.ctx.currentTime + 0.012;
+    if (typeof voice.note === 'number') this.onNote?.({ role, midi: voice.note, time, duration: 0.4, live: true });
+    const { s, ...controls } = voice;
+    if (!this.worklets) delete controls.distort;
+    await this.web.superdough({ ...controls, duration: 16, s: 'thang', soundName: s, role, live: id }, time, 16, cps, 0);
+  }
+
+  letGo(id: string): void {
+    const held = this.held.get(id);
+    if (!held) return;
+    this.held.delete(id);
+    // A quick tap still deserves an audible note.
+    const at = Math.max(this.ctx.currentTime, held.released ?? 0);
+    held.released = at;
+    if (held.fader) this.finish(held);
+  }
+
+  private finish({ fader, sound, fade, released }: Held): void {
+    const at = Math.max(released!, this.ctx.currentTime) + 0.05;
+    this.fade(fader!, at, fade);
+    try { sound!.stop(at + fade * 6); } catch { /* The source has already ended. */ }
   }
 
   async play(hap: Hap, time: number, duration: number, cps: number): Promise<void> {
@@ -106,13 +174,19 @@ export class AudioRack {
     if (!this.worklets) delete voice.distort;
     if (!gainFor(this.mix, role)) delete voice.duckorbit;
     const onset = Math.max(0, time + (nudge ?? 0));
+    if (this.onNote && gainFor(this.mix, role)) {
+      const midi = bank ? 0 : typeof controls.note === 'number' ? controls.note : this.web.noteToMidi(controls.note ?? 'c4');
+      this.onNote({ role, midi, time: onset, duration, live: false });
+    }
     await this.web.superdough(voice, onset, duration, cps, Number(hap.whole.begin));
   }
 
   private source = async (time: number, voice: Voice, ended: () => void, cps: number): Promise<Sound> => {
     const name = String(voice.soundName);
     const role = voice.role as Role;
-    const fader = new GainNode(this.ctx, { gain: gainFor(this.mix, role) });
+    // A key is always heard, whatever the mixer does to the same part.
+    const held = typeof voice.live === 'string' ? this.held.get(voice.live) : undefined;
+    const fader = new GainNode(this.ctx, { gain: voice.live ? 1 : gainFor(this.mix, role) });
     const done = () => {
       this.voices.delete(fader);
       ended();
@@ -141,7 +215,13 @@ export class AudioRack {
       const synth = name.startsWith('gm_') ? substitute(name, voice) : name;
       sound = await this.web.getSound(synth).onTrigger(time, { ...voice, s: synth }, done, cps);
     }
-    this.voices.set(fader, role);
+    if (voice.live) {
+      const note = held ?? { fade: 0.05, released: time };
+      note.fader = fader;
+      note.sound = sound;
+      if (note.released !== undefined) this.finish(note);
+    } else if (time < this.cut) this.fade(fader, this.cut);
+    else this.voices.set(fader, role);
     sound.node.connect(fader);
     return { ...sound, node: fader };
   };

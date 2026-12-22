@@ -77,18 +77,17 @@ const SUFFIX: Record<ChordQuality, string> = {
 
 /** Spell scale degrees by letter. C minor's third is E♭, even though
  * Strudel and the internal chromatic scale use D# for that pitch class. */
-function chordName(root: NoteName, quality: ChordQuality, tonic: NoteName, degree: number): string {
+export function spell(root: NoteName, tonic: NoteName, degree: number): string {
   const letters = 'CDEFGAB';
   const letter = letters[(letters.indexOf(tonic[0]) + degree) % 7] as NoteName;
   const delta = (noteIndex(root) - noteIndex(letter) + 12) % 12;
-  const note = delta === 0 ? letter : delta === 1 ? letter + '♯' : delta === 11 ? letter + '♭' : root.replace('#', '♯');
-  return note + SUFFIX[quality];
+  return delta === 0 ? letter : delta === 1 ? letter + '♯' : delta === 11 ? letter + '♭' : root.replace('#', '♯');
 }
 
 export function phraseChords(phrase: Phrase, key: { root: NoteName; scaleType: ScaleType }): string[] {
   const notes = getScaleNotes(key.root, key.scaleType);
   return Array.from({ length: phrase.bars }, (_, bar) => {
     const { root, quality, degree } = chordAt(phrase, notes, bar);
-    return chordName(root, quality, key.root, degree);
+    return spell(root, key.root, degree) + SUFFIX[quality];
   });
 }

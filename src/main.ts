@@ -2,7 +2,7 @@ import { Engine2Runtime } from './engine2/runtime';
 import { decodeTake } from './engine2/take';
 import { setupUI } from './ui/controls';
 import { read } from './ui/library';
-import { nowCycle, getMasterAnalyser } from './strudel/bridge';
+import * as audio from './strudel/bridge';
 import './ui/styles.css';
 
 const runtime = new Engine2Runtime(decodeTake(location.hash) ?? decodeTake(read('last') ?? ''));
@@ -13,5 +13,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { thang: { runtime, nowCycle, getMasterAnalyser } });
+  Object.assign(window, { thang: { runtime, ...audio } });
 }

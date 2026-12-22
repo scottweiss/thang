@@ -1,5 +1,6 @@
-import { getMasterAnalyser } from '../strudel/bridge';
+import { getSceneAnalyser, nowSeconds, onNote } from '../strudel/bridge';
 import type { RuntimeState } from '../engine2/runtime';
+import { Constellation, sunOf } from './constellation';
 import { MOODS, type MoodArt } from './moods';
 
 const TAU = Math.PI * 2;
@@ -17,13 +18,7 @@ function rng(seed: number) {
  * drawn only when the palette or dimensions change. */
 function paintSky(ctx: CanvasRenderingContext2D, w: number, h: number, palette: MoodArt, seed: number): void {
   const random = rng(seed);
-  const phone = w <= 650 && h <= 410;
-  const tall = phone || w < h * 1.65;
-  const x = w * (tall ? 0.687 : 0.738);
-  const r = Math.min(h * (phone ? 0.19 : 0.288), w * (tall ? 0.22 : 0.14));
-  // On phones the metadata sits above the illustration. Reserve its space
-  // even on a short screen, where the sun would shine through the chord.
-  const y = phone ? Math.max(h * 0.59, 144 + r) : h * (tall ? 0.534 : 0.456);
+  const { x, y, r } = sunOf(w, h);
   ctx.fillStyle = palette.sky;
   ctx.fillRect(0, 0, w, h);
   ctx.save();
@@ -111,8 +106,7 @@ function paintSky(ctx: CanvasRenderingContext2D, w: number, h: number, palette: 
 
 /** Cache the common coordinates for all three ridges until the scene resizes. */
 function contourGrid(w: number, h: number) {
-  const phone = w <= 650 && h <= 410;
-  const tall = phone || w < h * 1.65;
+  const { phone, tall } = sunOf(w, h);
   const count = Math.min(260, Math.max(98, Math.round(w / 5.8)));
   const horizon = phone ? 0.742 : tall ? 0.72 : 0.611;
   const points = Array.from({ length: count + 1 }, (_, i) => {
@@ -180,6 +174,12 @@ function paintContours(
   }
 }
 
+/** Milliseconds between paintings. The landscape moves slowly, so half the
+ * display rate looks smooth. A machine that cannot keep up gets the slower
+ * one, because the music has priority. */
+const SMOOTH = 32;
+const RELAXED = 49;
+
 export class Visualizer {
   private ctx: CanvasRenderingContext2D;
   private sky = document.createElement('canvas');
@@ -191,6 +191,11 @@ export class Visualizer {
   private height = 0;
   private visible = true;
   private last = 0;
+  private woke = 0;
+  private pace = 16;
+  /** Someone is playing by hand, with or without the band. */
+  private awake = 0;
+  private stars = new Constellation();
   private time = 0;
   private bass = 0;
   private mid = 0;
@@ -199,6 +204,11 @@ export class Visualizer {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
+    onNote(note => {
+      if (note.live) this.awake = performance.now() + 9000;
+      if (this.frame === undefined && note.live) this.refresh();
+      if (this.frame !== undefined) this.stars.hear(note);
+    });
     new ResizeObserver(() => this.resize()).observe(canvas);
     new IntersectionObserver(([entry]) => {
       const visible = entry.intersectionRatio >= 0.01;
@@ -214,9 +224,11 @@ export class Visualizer {
     const repaint = state.mood !== this.state?.mood || state.seed !== this.state?.seed;
     const toggle = state.playing !== this.state?.playing;
     this.state = state;
+    if (state.playing) this.stars.sync(nowSeconds(), state.phrasePosition, state.tempo);
     if (repaint) {
       this.time = 0;
       this.bass = this.mid = this.high = 0;
+      this.stars.clear();
       this.resize(true);
     }
     if (toggle) this.refresh();
@@ -225,10 +237,14 @@ export class Visualizer {
   private refresh() {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
-    this.last = 0;
-    if (this.visible && this.state?.playing && !this.reduced.matches && !document.hidden) {
+    this.last = this.woke = 0;
+    if (this.visible && this.lively && !this.reduced.matches && !document.hidden) {
       this.frame = requestAnimationFrame(this.loop);
     }
+  }
+
+  private get lively(): boolean {
+    return !!this.state?.playing || performance.now() < this.awake;
   }
 
   private resize(repaint = false) {
@@ -249,12 +265,16 @@ export class Visualizer {
   }
 
   private loop = (timestamp: number) => {
-    this.frame = requestAnimationFrame(this.loop);
-    // At 20 fps the music has priority even when rasterization is in software.
-    if (this.last && timestamp - this.last < 49) return;
-    if (this.last) this.time += Math.min(0.08, (timestamp - this.last) / 1000);
+    this.frame = this.lively ? requestAnimationFrame(this.loop) : undefined;
+    if (this.woke) this.pace += (Math.min(100, timestamp - this.woke) - this.pace) * 0.04;
+    this.woke = timestamp;
+    if (this.last && timestamp - this.last < (this.pace > 26 ? RELAXED : SMOOTH)) return;
+    const elapsed = this.last ? Math.min(0.08, (timestamp - this.last) / 1000) : 0;
+    this.time += elapsed;
     this.last = timestamp;
-    const analyser = getMasterAnalyser();
+    // The same glide at any frame rate.
+    const glide = (amount: number) => 1 - (1 - amount) ** (elapsed / 0.05);
+    const analyser = getSceneAnalyser();
     if (analyser) {
       analyser.getByteFrequencyData(this.data);
       const band = (left: number, right: number) => {
@@ -262,9 +282,9 @@ export class Visualizer {
         for (let i = left; i < right; i++) peak = Math.max(peak, this.data[i]);
         return Math.max(0, (peak - 65) / 190);
       };
-      this.bass += (band(1, 8) - this.bass) * 0.2;
-      this.mid += (band(8, 68) - this.mid) * 0.19;
-      this.high += (band(68, 480) - this.high) * 0.35;
+      this.bass += (band(1, 8) - this.bass) * glide(0.2);
+      this.mid += (band(8, 68) - this.mid) * glide(0.19);
+      this.high += (band(68, 480) - this.high) * glide(0.35);
     }
     this.draw();
   };
@@ -273,6 +293,8 @@ export class Visualizer {
     if (!this.state || !this.grid) return;
     const { width: w, height: h } = this;
     this.ctx.drawImage(this.sky, 0, 0, w, h);
+    const { sun } = MOODS[this.state.mood];
+    this.stars.paint(this.ctx, w, h, nowSeconds(), sun, '#ffffff');
     paintContours(this.ctx, w, h, MOODS[this.state.mood], this.grid, this.time, this.bass, this.mid, this.high,
       (this.state.seed % 97) / 97 - 0.5);
   }

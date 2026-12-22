@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`takes shared before hooks existed > ambient still renders every phrase byte for byte 1`] = `"3d9dbcd63a23bfa327f6"`;
+
+exports[`takes shared before hooks existed > avril still renders every phrase byte for byte 1`] = `"15c0977def8e033e63f9"`;
+
+exports[`takes shared before hooks existed > blockhead still renders every phrase byte for byte 1`] = `"720c8ae7291a3927f606"`;
+
+exports[`takes shared before hooks existed > disco still renders every phrase byte for byte 1`] = `"c7cffa24486ae2b33c34"`;
+
+exports[`takes shared before hooks existed > dnb still renders every phrase byte for byte 1`] = `"e5152a3a3bea6353290a"`;
+
+exports[`takes shared before hooks existed > downtempo still renders every phrase byte for byte 1`] = `"fb586d6c094383905175"`;
+
+exports[`takes shared before hooks existed > flim still renders every phrase byte for byte 1`] = `"d25f9f853177f1204689"`;
+
+exports[`takes shared before hooks existed > lofi still renders every phrase byte for byte 1`] = `"908c6235fe974f7dd8d2"`;
+
+exports[`takes shared before hooks existed > plantasia still renders every phrase byte for byte 1`] = `"84406a88d0a5e409da84"`;
+
+exports[`takes shared before hooks existed > syro still renders every phrase byte for byte 1`] = `"5b2c48ab338caa259269"`;
+
+exports[`takes shared before hooks existed > trance still renders every phrase byte for byte 1`] = `"5d447d40a51cd333e15d"`;
+
+exports[`takes shared before hooks existed > xtal still renders every phrase byte for byte 1`] = `"05ad9fc6bb6072dd1b79"`;

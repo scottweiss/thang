@@ -19,13 +19,28 @@ Open the local address Vite prints, normally [localhost:5173/thang](http://local
 - Click the tempo or key to transpose, tap a tempo, or change swing. Open **Mixer** for instruments, drum machines, levels, mute and solo. The lit dots show which parts are in the current section.
 - Click the chord to open **Score**. Select a four-bar phrase, then **Vary phrase** for a new version with Undo. Save it before the pass changes if you want to keep it.
 
+## Bring your own tune
+
+Open **Hook** and give the band two bars of your own. It rewrites the melody and chords of the whole arrangement around them.
+
+- **Hum a tune** listens until you stop. You do not need a click or a particular key. The app finds the notes, the beat and the key, and the band comes in at Peak.
+- **Play it in** records the keys on the left, the letters on them or a MIDI keyboard. With music playing, it catches two bars in time with the band. Otherwise play at any speed.
+- **Draw** on the grid. Drag a note to move it, drag its end to stretch it, click it to remove it. Every change can be undone.
+- **Suggest one** makes up a tune to start from.
+
+The map beside the grid shows what becomes of it. Intro hints at it, Peak states it, and the phrases between shift it, mirror it, answer it, take it apart or play it at half speed. Click a phrase to hear it. Chords come from the mood's own progressions, picked to carry your notes. Drums, sounds and tempo stay as they were.
+
+The hook stays when you change the mood or make a new take. Links, saved takes and exports include it. The keys work at any time, so you can also just play along. Rows of the current chord are lit.
+
+The microphone opens only while you hum. The sound is analyzed on the page and dropped. It is never stored, mixed or sent.
+
 ## Keep a take
 
 The heart saves the current pass in **Library** on this browser. Rename, reopen or remove saved takes there. **Export** can copy a playback link or download music. Links carry the seed, pass, phrase edits, tuning, patches and mix in the URL fragment. They reopen at Intro, with endless playback available on Play. No account or upload is involved.
 
 Links use the address of the player you opened. A `localhost` link needs a copy of thang running on that computer. To share across devices, use a hosted player or move the part beginning with `#` to another copy of the same version.
 
-**Heard something you want to keep?** Open **Export**, then choose **Live mix** under **Range**. This saves up to the last 30 seconds of the actual performance, including changes you made while playing. Opening the dialog freezes that selection. Pausing also pauses capture. On browsers with AudioWorklet support, the app keeps this short history in memory. It taps only its own output, never the microphone.
+**Heard something you want to keep?** Open **Export**, then choose **Live mix** under **Range**. This saves up to the last 30 seconds of the actual performance, including changes you made while playing. Opening the dialog freezes that selection. Pausing also pauses capture. On browsers with AudioWorklet support, the app keeps this short history in memory. It taps only its own output.
 
 | Format | What you get |
 | --- | --- |
@@ -43,7 +58,8 @@ Export captures the selection when the dialog opens. Playback can continue durin
 | ← / → or C | Previous / next four bars |
 | S / L | Skip section / toggle section loop |
 | N / B | New take / toggle saved take |
-| M / G / R | Mixer / Score / vary the current phrase |
+| M / G / T / R | Mixer / Score / Hook / vary the current phrase |
+| A to ' and Z X C | Play notes, while Hook is open. This replaces S, L, G, F and C there. |
 | 1–9, 0, Q, W | Select the marked mood |
 | F / Esc | Immersive view / close |
 | ? | All shortcuts |
@@ -61,7 +77,7 @@ npm run preview
 ```
 
 - `check` runs strict TypeScript and the unit and Strudel event tests.
-- `test:browser` runs the player, export, accessibility and endless-play regressions in muted Chromium with sample hosts blocked.
+- `test:browser` runs the player, hook, export, accessibility and endless-play regressions in muted Chromium with sample hosts blocked. A synthetic voice hums into its microphone. To run parts side by side, give each a port: `PORT=4401 npx playwright test --project=browser --shard=1/3`.
 - `check:kits` checks the drum manifest online. `audit:audio` compares 3,456 arrangements and measures all 60 mood and section combinations through the master analyser. It also checks a full WAV and MIDI export while the live player moves into the next pass and verifies the rolling 30-second recording. Allow several minutes.
 - Run `npm run audit:audio -- evolution` for the offline composition check alone. It ignores Intro when comparing passes because Intro only plays once.
 - `build` produces `dist/` and refreshes the tracked GitHub Pages files in `docs/` for the `/thang/` base. It keeps the design notes. The local build never pushes a deployment.
@@ -69,6 +85,8 @@ npm run preview
 ## How it works
 
 The mood composers in `src/engine2` own the musical choices. Each pass is derived from a seed and a pass number. The performer renders Strudel programs for the current and upcoming phrase together. A Web Audio clock drives scheduling independently of the landscape animation. The browser or operating system can still suspend an audio session.
+
+A hook is set over a finished piece by `src/engine2/hook.ts`, with its own random stream. A take without one renders exactly the same programs as before. `src/listen` turns a voice into notes.
 
 `src/strudel` handles native synths, the mixer, effects and sample decoding. The app uses [Strudel](https://strudel.cc/), [WebAudioFont instrument data](https://felixroos.github.io/webaudiofontdata/), and [Tidal Drum Machines](https://github.com/ritchse/tidal-drum-machines). Font data is read as numbers and audio bytes. `src/export` uses the same score in an isolated rendering context.
 

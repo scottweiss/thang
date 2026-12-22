@@ -1,4 +1,5 @@
 import { fromTake, decodeTake } from '../engine2/take';
+import { MOOD_LEVEL } from '../engine2/levels';
 import { gainFor } from '../engine2/mix';
 import { createRack, roleOf } from '../strudel/rack';
 import { encodeMidi, type PhraseEvents } from './midi';
@@ -36,6 +37,7 @@ async function render({ recipe, format, section, phrase }: RenderRequest): Promi
   const { rack, repl } = await createRack(ctx);
   rack.setMix(take.mix);
   rack.setVolume(1);
+  rack.setLevel(MOOD_LEVEL[take.mood]);
   const samples = format === 'wav' ? rack.samples.prepare(voicing) : true;
   const score: PhraseEvents[] = [];
   for (const { i, j } of phrases) {

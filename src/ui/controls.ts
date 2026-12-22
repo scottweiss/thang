@@ -5,6 +5,7 @@ import { decodeTake, encodeTake } from '../engine2/take';
 import { setVolume } from '../strudel/bridge';
 import { Dialogs, type Notify } from './dialogs';
 import { byId, fillRange, formatTime, icon, iconButton, setButton } from './icons';
+import { HookPanel } from './hook';
 import { read, write, readLibrary, saveLibrary, savedTake, STORAGE } from './library';
 import { Mixer } from './mixer';
 import { Score } from './score';
@@ -77,10 +78,12 @@ function layout(): string {
           <button role="tab" id="moodTab" aria-controls="moodSelector" aria-selected="true">${icon('LayoutGrid', 17)} Moods</button>
           <button role="tab" id="mixTab" aria-controls="mixPanel" aria-selected="false" tabindex="-1">${icon('SlidersHorizontal', 18)} Mixer</button>
           <button role="tab" id="scoreTab" aria-controls="scorePanel" aria-selected="false" tabindex="-1">${icon('ListMusic', 18)} Score</button>
+          <button role="tab" id="hookTab" aria-controls="hookPanel" aria-selected="false" tabindex="-1">${icon('AudioWaveform', 18)} Hook</button>
         </div>
         <button id="shuffleBtn" class="link-btn" aria-label="Random mood">${icon('Shuffle', 16)}<span>Random mood</span></button>
         <button id="tuneBtn" class="link-btn" aria-label="Tempo and swing" hidden>${icon('Metronome', 16)}<span>Tempo &amp; swing</span></button>
         <button id="varyBtn" class="link-btn" aria-label="Vary phrase" title="Recompose the current four bars (R)" hidden>${icon('Sparkles', 16)}<span>Vary phrase</span></button>
+        <button id="inventBtn" class="link-btn" aria-label="Suggest a hook" title="Start from a tune the app makes up" hidden>${icon('Sparkles', 16)}<span>Suggest one</span></button>
       </div>
       <div id="mixCue" role="status" hidden><span></span><button class="link-btn"></button></div>
       <div class="mood-selector" id="moodSelector" role="tabpanel" aria-labelledby="moodTab">
@@ -91,6 +94,7 @@ function layout(): string {
       </div>
       <div id="mixPanel" role="tabpanel" aria-labelledby="mixTab" hidden></div>
       <div id="scorePanel" role="tabpanel" aria-labelledby="scoreTab" hidden></div>
+      <div id="hookPanel" role="tabpanel" aria-labelledby="hookTab" hidden></div>
     </section>
   </main>
   <dialog id="modal" aria-labelledby="modalTitle">
@@ -161,6 +165,7 @@ export function setupUI(app: HTMLElement, runtime: Engine2Runtime): void {
   const dialogs = new Dialogs(runtime, changed, notify);
   const mixer = new Mixer(byId('mixPanel'), runtime, changed);
   const score = new Score(byId('scorePanel'), runtime);
+  const hook = new HookPanel(byId('hookPanel'), runtime, changed, notify);
   setupVolume();
 
   function save() {
@@ -180,9 +185,9 @@ export function setupUI(app: HTMLElement, runtime: Engine2Runtime): void {
     });
   }
 
-  const tabs = ['moodTab', 'mixTab', 'scoreTab'] as const;
+  const tabs = ['moodTab', 'mixTab', 'scoreTab', 'hookTab'] as const;
   type Tab = typeof tabs[number];
-  const actions: Record<Tab, string> = { moodTab: 'shuffleBtn', mixTab: 'tuneBtn', scoreTab: 'varyBtn' };
+  const actions: Record<Tab, string> = { moodTab: 'shuffleBtn', mixTab: 'tuneBtn', scoreTab: 'varyBtn', hookTab: 'inventBtn' };
   function selectPanel(selected: Tab) {
     if (immersive) expand();
     for (const id of tabs) {
@@ -195,6 +200,8 @@ export function setupUI(app: HTMLElement, runtime: Engine2Runtime): void {
     }
     mixer.render(runtime.snapshot(), true);
     if (selected === 'scoreTab') score.render(runtime.snapshot());
+    if (selected === 'hookTab') hook.render(runtime.snapshot());
+    else hook.cancel();
   }
 
   function vary() {
@@ -241,6 +248,7 @@ export function setupUI(app: HTMLElement, runtime: Engine2Runtime): void {
     byId('scorePanel').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
   };
   button('varyBtn').onclick = vary;
+  button('inventBtn').onclick = () => hook.invent();
   button('shuffleBtn').onclick = () => {
     const current = runtime.snapshot().mood;
     const choices = ENGINE2_MOODS.filter(m => m !== current);
@@ -269,6 +277,7 @@ export function setupUI(app: HTMLElement, runtime: Engine2Runtime): void {
     if (e.key === 'Escape' && immersive) { expand(); return; }
     if (target.matches('input,textarea,select') || target.isContentEditable) return;
     if (e.key === ' ' && tabbing && target.closest('button') && target !== play) return;
+    if (hook.key(e)) { e.preventDefault(); return; }
     if (e.repeat) {
       if (e.key === ' ') e.preventDefault();
       return;
@@ -296,6 +305,7 @@ export function setupUI(app: HTMLElement, runtime: Engine2Runtime): void {
       case 'm': selectPanel(byId('mixPanel').hidden ? 'mixTab' : 'moodTab'); break;
       case 'g': selectPanel(byId('scorePanel').hidden ? 'scoreTab' : 'moodTab'); break;
       case 'r': vary(); break;
+      case 't': selectPanel(byId('hookPanel').hidden ? 'hookTab' : 'moodTab'); break;
       case 'f': expand(); break;
       case '?': dialogs.shortcuts(); break;
       default: return;
@@ -363,6 +373,7 @@ export function setupUI(app: HTMLElement, runtime: Engine2Runtime): void {
     updateTimeline(state);
     mixer.render(state);
     if (!byId('scorePanel').hidden) score.render(state);
+    hook.render(state);
     visualizer.update(state);
     previous = state;
   });

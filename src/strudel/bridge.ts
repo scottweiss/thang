@@ -1,7 +1,9 @@
-import type { Repl } from '@strudel/web';
-import type { Voicing } from '../engine2/types';
+import type { Repl, Voice } from '@strudel/web';
+import { nextOnGrid } from '../engine2/schedule';
+import type { Role, Voicing } from '../engine2/types';
+import { openMicrophone, type Microphone } from '../listen/microphone';
 import { defaultMix, type Mix } from '../engine2/mix';
-import type { AudioRack } from './rack';
+import type { AudioRack, NoteEvent } from './rack';
 
 let context: AudioContext | undefined;
 let rack: AudioRack | undefined;
@@ -9,6 +11,8 @@ let repl: Repl | undefined;
 let loading: Promise<void> | undefined;
 let volume = 0.8;
 let mix = defaultMix();
+let level = 0;
+const noteListeners: ((note: NoteEvent) => void)[] = [];
 let listener: (() => void) | undefined;
 
 /** Start the context inside the gesture, before any dynamic imports.
@@ -34,6 +38,8 @@ export async function initStrudel(tick: () => void, onClosed: () => void): Promi
       repl = graph.repl;
       rack.setVolume(volume);
       rack.setMix(mix);
+      rack.setLevel(level);
+      rack.onNote = note => { for (const hear of noteListeners) hear(note); };
     }).catch(err => {
       if (ctx === context) loading = undefined;
       throw err;
@@ -72,6 +78,29 @@ export function setMix(settings: Mix): void {
   rack?.setMix(mix);
 }
 
+export function setLevel(decibels: number): void {
+  level = decibels;
+  rack?.setLevel(level);
+}
+
+/** Every note, slightly ahead of when it sounds. */
+export function onNote(listener: (note: NoteEvent) => void): void {
+  noteListeners.push(listener);
+}
+
+export function holdNote(id: string, voice: Voice, role: Role, bpm: number): void {
+  void rack?.hold(id, voice, role, bpm / 240);
+}
+
+export function releaseNote(id: string): void {
+  rack?.letGo(id);
+}
+
+export async function listen(receive: (samples: Float32Array) => void): Promise<Microphone> {
+  if (!context) throw new Error('Audio has not started');
+  return openMicrophone(context, receive);
+}
+
 export function setTempo(bpm: number): void {
   repl?.setCps(bpm / 240);
 }
@@ -96,18 +125,30 @@ export function nowCycle(): number {
   return clock?.started ? Math.max(0, clock.now() - 0.05 * clock.cps) : 0;
 }
 
+/** The first cycle the scheduler has not queried yet. */
+export function queriedUntil(): number {
+  const clock = repl?.scheduler;
+  return clock?.started ? Math.ceil(clock.lastEnd * 1000) / 1000 : 0;
+}
+
 /** Skip and mood changes must start in the NEXT scheduler query, or the
- * downbeat lies in the already scheduled past. Round up to the engine grid. */
-export function nextCycle(): number {
+ * downbeat lies in the already scheduled past. With a grid, wait for the
+ * next line on it as well: a jump that lands between beats trips the groove. */
+export function nextCycle(origin = 0, grid = 0): number {
   const clock = repl?.scheduler;
   if (!clock?.started) return 0;
-  const next = Math.ceil(clock.lastEnd * 1000) / 1000;
+  const next = grid ? nextOnGrid(queriedUntil(), origin, grid) : queriedUntil();
   rack?.release(nowSeconds() + Math.max(0, (next - nowCycle()) / clock.cps - 0.02));
   return next;
 }
 
 export function getMasterAnalyser(): AnalyserNode | null {
   return rack?.analyser ?? null;
+}
+
+/** What the scene listens to: the finished mix before the volume control. */
+export function getSceneAnalyser(): AnalyserNode | null {
+  return rack?.scene ?? null;
 }
 
 export function recentMix() {

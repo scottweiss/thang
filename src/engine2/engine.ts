@@ -9,7 +9,8 @@ import { freshSeed, variationSeed } from './random';
 import { getScaleNotes } from '../theory/scales';
 import { chordAt, phraseChords } from './harmony';
 import { renderPhrase } from './performer';
-import { buildScheduleCode, quantizeCycle } from './schedule';
+import { buildScheduleCode, quantizeCycle, scoreOf } from './schedule';
+import type { Hook } from './hook';
 
 type Pass = Arrangement & { edits?: Record<string, number> };
 
@@ -49,10 +50,12 @@ export class Engine2 {
   private phraseBarsElapsed = 0;
   /** Absolute scheduler cycle at which the current phrase began */
   private phraseStartCycle = 0;
+  /** The previous program, sounding until a queued jump reaches its beat. */
+  private outgoing?: string;
 
-  constructor(mood: Mood, seed = freshSeed(), generation = 0) {
+  constructor(mood: Mood, seed = freshSeed(), generation = 0, hook?: Hook) {
     this.seed = seed >>> 0;
-    this.piece = composePiece(mood, this.seed);
+    this.piece = composePiece(mood, this.seed, hook);
     this.originalVoicing = this.piece.voicing;
     if (generation > 0) {
       this.generation = generation;
@@ -155,6 +158,20 @@ export class Engine2 {
   beginAt(cycle: number): void {
     this.phraseStartCycle = quantizeCycle(cycle);
     this.phraseBarsElapsed = 0;
+    this.outgoing = undefined;
+  }
+
+  /** What sounds now, to carry across a jump. After a second jump on the
+   * same beat, the first destination was never heard, so skip over it. */
+  sounding(queriedUntil: number): string {
+    if (this.outgoing !== undefined && this.phraseStartCycle >= queriedUntil) return this.outgoing;
+    this.outgoing = undefined;
+    return scoreOf(this.getScheduledCode());
+  }
+
+  /** Let the previous music finish its beat before this phrase begins. */
+  leadIn(score?: string): void {
+    this.outgoing = score;
   }
 
   getPhraseStartCycle(): number {
@@ -225,6 +242,7 @@ export class Engine2 {
       const boundary = quantizeCycle(this.phraseStartCycle + this.currentPhrase().bars);
       if (cycle < boundary) break;
       this.phraseStartCycle = boundary;
+      this.outgoing = undefined;
       this.stepForward();
       crossed = true;
       // Fast-forward sleeping tabs by complete repetitions without walking
@@ -261,6 +279,7 @@ export class Engine2 {
       current: this.getPattern(),
       nextBars: next.sections[n.sectionIdx].phrases[n.phraseIdx].bars,
       next: this.renderAt(n.sectionIdx, n.phraseIdx, next),
+      outgoing: this.outgoing,
     });
   }
 
@@ -347,7 +366,8 @@ export class Engine2 {
     const oldSeed = this.edits[id];
     const chords = phraseChords(current, this.piece.key).join();
     let next = composeVariation(this.piece, section, index, seed);
-    for (let n = 0; n < 12 && phraseChords(next, this.piece.key).join() === chords; n++) {
+    const same = () => phraseChords(next, this.piece.key).join() === chords || (next.tune && next.tune.kind === current.tune?.kind);
+    for (let n = 0; n < 12 && same(); n++) {
       seed = variationSeed(seed, n + 1);
       next = composeVariation(this.piece, section, index, seed);
     }
@@ -358,6 +378,21 @@ export class Engine2 {
       if (oldSeed === undefined) delete this.edits[id];
       return true;
     };
+  }
+
+  getHook(): Hook | undefined {
+    return this.piece.hook;
+  }
+
+  /** Rewrite this pass around a new tune, or give it back to the composer.
+   * The band, drums and position stay. Both neighboring passes are stale. */
+  setHook(hook?: Hook): void {
+    this.piece.hook = hook?.length ? hook : undefined;
+    const edits = this.edits;
+    this.previous = this.upcoming = undefined;
+    this.install(this.generation ? this.composeGeneration(this.generation)
+      : composePiece(this.piece.moodName, this.seed, this.piece.hook));
+    this.applyEdits(edits);
   }
 
   setLoopSection(enabled: boolean): void {
@@ -394,7 +429,7 @@ export class Engine2 {
     this.upcoming = undefined;
     this.seed = seed >>> 0;
     this.edits = {};
-    this.piece = composePiece(this.piece.moodName, this.seed);
+    this.piece = composePiece(this.piece.moodName, this.seed, this.piece.hook);
     this.originalVoicing = this.piece.voicing;
     this.cachedPattern = null;
     this.beginAt(0);

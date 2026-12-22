@@ -1,5 +1,5 @@
 import {
-  createElement, Check, ChevronDown, Dices, Download,
+  createElement, AudioWaveform, CircleDot, Mic, Square, Usb, Check, ChevronDown, Dices, Download,
   Heart, Infinity as Endless, Keyboard, ListMusic, Sparkles, Library, Link2, LoaderCircle, Maximize, Metronome,
   Minimize, Minus, Music2, Pause, Pencil, Piano, Play, Plus, Repeat, RotateCcw,
   Shuffle, SkipBack, SkipForward, SlidersHorizontal, LayoutGrid, Trash2, Volume1, Volume2, VolumeX,
@@ -7,7 +7,7 @@ import {
 } from 'lucide';
 
 const ICONS = {
-  Check, ChevronDown, Dices, Download, Heart, Endless, Keyboard,
+  AudioWaveform, CircleDot, Mic, Square, Usb, Check, ChevronDown, Dices, Download, Heart, Endless, Keyboard,
   ListMusic, Sparkles, Library, Link2, LoaderCircle, Maximize, Metronome, Minimize, Minus, Music2,
   Pause, Pencil, Piano, Play, Plus, Repeat, RotateCcw, Shuffle, SkipBack, SkipForward, SlidersHorizontal,
   LayoutGrid, Trash2, Volume1, Volume2, VolumeX, Waves, X,

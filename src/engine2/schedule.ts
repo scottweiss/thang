@@ -28,6 +28,8 @@ export interface ScheduleInput {
   current: string;
   nextBars?: number;
   next?: string;
+  /** Keep playing this until `startCycle`, when a jump waits for the beat. */
+  outgoing?: string;
 }
 
 export function buildScheduleCode(input: ScheduleInput): string {
@@ -35,10 +37,22 @@ export function buildScheduleCode(input: ScheduleInput): string {
   if (input.next !== undefined) {
     sections.push(`[${input.nextBars ?? input.currentBars}, ${input.next}]`);
   }
-  return [
-    `setCps(${input.cps})`,
-    `arrange(`,
-    sections.join(',\n'),
-    `).late(${quantizeCycle(input.startCycle)})`,
-  ].join('\n');
+  const start = quantizeCycle(input.startCycle);
+  const score = [`arrange(`, sections.join(',\n'), `).late(${start})`].join('\n');
+  // Both parts share the cycle clock, so the seam is exact. Quantized starts
+  // can round a boundary by half a thousandth; no note is ever that close.
+  const seam = start - 0.5 / QUANTUM;
+  const pattern = input.outgoing === undefined ? score
+    : `stack(\n${input.outgoing}.filterWhen(t => t < ${seam}),\n${score}.filterWhen(t => t >= ${seam})\n)`;
+  return `setCps(${input.cps})\n${pattern}`;
+}
+
+/** The pattern of a scheduled program, without the tempo that precedes it. */
+export function scoreOf(code: string): string {
+  return code.slice(code.indexOf('\n') + 1);
+}
+
+/** The next cycle at or after `earliest` on a grid that starts at `origin`. */
+export function nextOnGrid(earliest: number, origin: number, grid: number): number {
+  return quantizeCycle(origin + Math.ceil(quantizeCycle((earliest - origin) / grid)) * grid);
 }

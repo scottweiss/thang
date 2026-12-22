@@ -18,13 +18,13 @@ function monitor(page: Page, where: () => string) {
 
 /** Opt-in, networked signal check. Exercise the real transport, sample
  * decoders, effects and master bus. The headless browser's speakers are muted. */
-test('all sections produce live audio with the online instruments', async ({ page }) => {
-  test.setTimeout(480_000);
+for (const group of [0, 1, 2]) test(`all sections produce live audio with the online instruments, moods ${group * 4 + 1} to ${group * 4 + 4}`, async ({ page }) => {
+  test.setTimeout(240_000);
   const readings: string[] = [];
   let current = 'startup';
   const issues = monitor(page, () => current);
 
-  const takes = ENGINE2_MOODS.map((mood, index) => takeOf(new Engine2(mood, 0x7a81 + index)));
+  const takes = ENGINE2_MOODS.map((mood, index) => takeOf(new Engine2(mood, 0x7a81 + index))).slice(group * 4, group * 4 + 4);
   await page.goto('./#' + encodeTake(takes[0]));
   await page.locator('#playBtn').click();
   await expect(page.locator('#playBtn')).toHaveAccessibleName(/Pause/);

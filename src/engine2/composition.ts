@@ -2,6 +2,7 @@ import { developMotif, pickVariant } from './motif-development';
 import type { Mood, ScaleType } from '../types';
 import type { Arrangement, Piece, Section, Phrase, SectionType, Motif } from './types';
 import { harmonize } from './harmony';
+import { setHook, type Hook } from './hook';
 import { variationSeed } from './random';
 import type { MoodComposer } from './mood-composer';
 import { PlantasiaComposer } from './plantasia';
@@ -86,8 +87,20 @@ function buildPhrase(
   };
 }
 
-function buildSection(composer: MoodComposer, scaleType: ScaleType, type: SectionType, seed: number): Section {
+/** Rewrite melody and chords around the hook once the phrase is finished.
+ * The composer's stream never notices, so drums and sounds stay the same. */
+function withHook(
+  mood: Mood, scaleType: ScaleType, section: SectionType, phrase: Phrase, index: number, total: number, seed: number,
+  hook: Hook, previous?: Phrase, vary = false,
+): Phrase {
+  const composer = new COMPOSERS[mood](variationSeed(seed, 100));
+  return { ...phrase, ...setHook(hook, { composer, scaleType, section, index, total, cadence: phrase.cadence, seed, previous, vary }) };
+}
+
+function buildSection(composer: MoodComposer, scaleType: ScaleType, type: SectionType, seed: number, hook?: Hook): Section {
   const shape = composer.sectionShape(type);
+  // Someone has to carry the tune, even in a section written as a bed.
+  if (hook && !shape.activeRoles.has('lead')) shape.activeRoles.add('color');
   const phrasesPerSection = Math.max(1, Math.floor(shape.bars / 4));
   // ONE base motif per section — phrases derive from it via developMotif().
   const baseMotif = composer.buildMotif(scaleType);
@@ -96,15 +109,20 @@ function buildSection(composer: MoodComposer, scaleType: ScaleType, type: Sectio
     phrases.push(buildPhrase(composer, scaleType, type, i, phrasesPerSection, baseMotif,
       variationSeed(seed, i), phrases[i - 1]));
   }
+  if (hook) {
+    phrases.forEach((phrase, i) => {
+      phrases[i] = withHook(composer.name, scaleType, type, phrase, i, phrasesPerSection, variationSeed(seed, i), hook, phrases[i - 1]);
+    });
+  }
   return { type, shape, phrases, baseMotif };
 }
 
-function arrange(composer: MoodComposer, scale: ScaleType, seed: number): Arrangement {
-  const sections = SECTION_ORDER.map((type, index) => buildSection(composer, scale, type, variationSeed(seed, index)));
+function arrange(composer: MoodComposer, scale: ScaleType, seed: number, hook?: Hook): Arrangement {
+  const sections = SECTION_ORDER.map((type, index) => buildSection(composer, scale, type, variationSeed(seed, index), hook));
   return { sections, arpMotif: composer.buildArp?.(scale) };
 }
 
-export function composePiece(mood: Mood, seed: number): Piece {
+export function composePiece(mood: Mood, seed: number, hook?: Hook): Piece {
   if (!hasEngine2(mood)) throw new Error(`No composer for mood ${mood}`);
   const composer = new COMPOSERS[mood](seed);
   const key = composer.pickKey();
@@ -114,7 +132,8 @@ export function composePiece(mood: Mood, seed: number): Piece {
     key,
     tempo,
     voicing,
-    ...arrange(composer, key.scaleType, seed),
+    ...arrange(composer, key.scaleType, seed, hook),
+    hook,
     currentSectionIdx: 0,
     currentPhraseIdx: 0,
     moodName: composer.name,
@@ -123,7 +142,7 @@ export function composePiece(mood: Mood, seed: number): Piece {
 }
 
 export function composePass(piece: Piece, seed: number): Arrangement {
-  return arrange(new COMPOSERS[piece.moodName](seed), piece.key.scaleType, seed);
+  return arrange(new COMPOSERS[piece.moodName](seed), piece.key.scaleType, seed, piece.hook);
 }
 
 /** One independently seeded phrase. No edits can change the random stream
@@ -132,5 +151,7 @@ export function composeVariation(piece: Piece, sectionIndex: number, index: numb
   const composer = new COMPOSERS[piece.moodName](seed);
   const section = piece.sections[sectionIndex];
   const scale = piece.key.scaleType;
-  return buildPhrase(composer, scale, section.type, index, section.phrases.length, composer.buildMotif(scale), seed);
+  const { type, phrases: { length } } = section;
+  const phrase = buildPhrase(composer, scale, type, index, length, composer.buildMotif(scale), seed);
+  return piece.hook ? withHook(piece.moodName, scale, type, phrase, index, length, seed, piece.hook, undefined, true) : phrase;
 }

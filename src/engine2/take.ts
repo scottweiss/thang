@@ -1,5 +1,6 @@
 import type { Mood, NoteName } from '../types';
 import { Engine2, ENGINE2_MOODS } from './engine';
+import { decodeHook, encodeHook, type Hook } from './hook';
 import { defaultMix, ROLES, type Mix } from './mix';
 import { DRUM_KITS, PATCHES, type DrumKit, type Patch, type Patches } from './patches';
 
@@ -17,15 +18,18 @@ export interface Take {
   mix: Mix;
   patches: Patches;
   edits: Record<string, number>;
+  hook?: Hook;
 }
 
 export function takeOf(engine: Engine2, mix = defaultMix(), patches: Patches = {}): Take {
   const { mood, seed, generation, tempo, key } = engine.snapshot();
-  return { mood, seed, generation, tempo, root: key.root, swing: engine.getPiece().swing?.amount ?? 0, mix, patches, edits: engine.getEdits() };
+  const hook = engine.getHook();
+  return { mood, seed, generation, tempo, root: key.root, swing: engine.getPiece().swing?.amount ?? 0, mix, patches,
+    edits: engine.getEdits(), ...(hook && { hook }) };
 }
 
 export function fromTake(take: Take): Engine2 {
-  const engine = new Engine2(take.mood, take.seed, take.generation);
+  const engine = new Engine2(take.mood, take.seed, take.generation, take.hook);
   engine.setRoot(take.root);
   engine.setTempo(take.tempo);
   engine.setSwing(take.swing);
@@ -48,6 +52,7 @@ export function encodeTake(take: Take): string {
   }
   for (const [id, seed] of Object.entries(take.edits)) params.set('r' + id, String(seed));
   if (mix.solo) params.set('solo', mix.solo);
+  if (take.hook) params.set('h', encodeHook(take.hook));
   return params.toString();
 }
 
@@ -75,6 +80,8 @@ export function decodeTake(hash: string): Take | null {
     if (value === null) return null;
     edits[param.slice(1)] = value;
   }
+  const hook = p.has('h') ? decodeHook(p.get('h')!) : undefined;
+  if (hook === null) return null;
   const mix = defaultMix();
   const patches: Patches = {};
   for (const role of ROLES) {
@@ -88,5 +95,5 @@ export function decodeTake(hash: string): Take | null {
     }
     if (role === p.get('solo')) mix.solo = role;
   }
-  return { mood, seed, generation, root, tempo, swing: swing / 100, mix, patches, edits };
+  return { mood, seed, generation, root, tempo, swing: swing / 100, mix, patches, edits, ...(hook && { hook }) };
 }

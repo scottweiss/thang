@@ -10,6 +10,23 @@ Each new pass writes new harmony, lead material, percussion answers and ornament
 
 A saved take identifies the current pass and any four-bar variations. It can reconstruct the score without replaying earlier passes. The link opens at Intro. It does not store an audio recording, an exact playhead time, monitor volume or a section loop. Reverb, synth phase, sample availability and later changes to a composer can change the resulting audio.
 
+## Hooks, live notes and jumps
+
+A later review started from `82d132a`. It measured the running player first, then added the listener's own two-bar tune.
+
+| Finding | Change and evidence |
+| --- | --- |
+| A jump started at the next schedulable moment, up to 0.49 of a beat off the grid, so the groove stumbled. | A jump now waits for the next beat and the old music plays up to that seam. Six kinds of jump are checked in the browser. A move to another tempo still starts at once. |
+| Moods differed by 8 dB, from -21.9 LUFS (Flim) to -13.9 (Trance). A change of mood was a volume jump. | `levels.ts` trims each mood ahead of the compressor, in playback and export. The same offline renders now span 1.2 dB. |
+| The landscape listened after the volume control and went flat when muted. | It has its own tap before the volume. |
+| The landscape ran at 20 frames per second on every machine. | It runs at about 30 and drops to 20 only where the display cannot keep up. |
+
+**How a hook is set.** The composer finishes its piece first. A second pass, with its own random stream, chooses what each phrase does with the tune and then searches the mood's own progressions, and hybrids of them, for chords that carry it. Over 960 pieces the new chords score 0.56 to 0.69 by mood on a scale from -1 to 1. The chords those pieces had before score 0.07 to 0.37 against the same tunes. Tests hold the promises: Peak opens with the exact tune, drums, sounds and tempo stay the same, and a link with every setting changed fits its length limit. Digests of every rendered phrase, taken before this work, show that takes without a hook have not changed.
+
+**How a hum is read.** The app tracks pitch every 10 ms, follows the most likely path through semitones and rests, and corrects for a voice that is in tune only with itself. It then looks for the pulse that puts the notes on simple positions, and for the key that explains them. In tests a synthetic voice with vibrato, scoops, noise and unsteady timing stands in for a person. A real voice in a real room is harder. The grid is there to correct what the app gets wrong.
+
+**Checks.** 214 unit tests and 27 browser tests pass, along with the three audits: 3,456 arrangements, all 60 mood and section combinations with the online instruments, and full exports during playback. The production build was also played in WebKit, with a hum in Chromium only. Firefox and MIDI hardware were not tested.
+
 ## Findings across the player
 
 | Finding | Change and evidence |

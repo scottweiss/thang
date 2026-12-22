@@ -5,6 +5,8 @@ import { encodeWav, softenEdges } from '../export/wav';
 import { recentMix } from '../strudel/bridge';
 import type { NoteName } from '../types';
 import { noteIndex } from '../theory/scales';
+import { HOOK_STEPS } from '../engine2/hook';
+import { thumbnail } from './hook';
 import { byId, fillRange, icon, iconButton } from './icons';
 import { MOODS, moodMark } from './moods';
 import { readLibrary, saveLibrary, type Saved } from './library';
@@ -40,12 +42,13 @@ export class Dialogs {
     const shortcuts = [
       ['Play or pause', 'Space'], ['Previous / next phrase', '← →'], ['Next section', 'S'],
       ['Loop section', 'L'], ['Generate new take', 'N'], ['Save take', 'B'],
-      ['Mixer / moods', 'M'], ['Score / moods', 'G'], ['Vary current phrase', 'R'],
+      ['Mixer / moods', 'M'], ['Score / moods', 'G'], ['Hook / moods', 'T'], ['Vary current phrase', 'R'],
       ['Toggle immersive view', 'F'], ['Close view', 'Esc'], ['Show shortcuts', '?'],
     ];
     this.show('Keyboard shortcuts', `<dl class="hotkeys">${shortcuts.map(([name, key]) =>
       `<div><dt>${name}</dt><dd><kbd>${key}</kbd></dd></div>`).join('')}</dl>
-      <p class="footnote">Use the keys marked on each mood to switch directly. C also skips to the next phrase.</p>`);
+      <p class="footnote">Use the keys marked on each mood to switch directly. C also skips to the next phrase.
+      While Hook is open, A to ' and Z X C play notes instead.</p>`);
   }
 
   tune(focus: 'key' | 'tempo') {
@@ -118,7 +121,7 @@ export class Dialogs {
       row.className = 'saved-row';
       row.style.setProperty('--art', MOODS[take.mood].accent);
       row.innerHTML = `<button class="open-take">${moodMark(take.mood)}<span><strong></strong>
-        <small>${MOODS[take.mood].name} · ${take.root} · ${take.tempo} BPM</small></span></button>
+        <small>${MOODS[take.mood].name} · ${take.root} · ${take.tempo} BPM</small></span>${take.hook ? `<i class="saved-hook" title="Built on your hook">${thumbnail([take.hook], HOOK_STEPS)}</i>` : ''}</button>
         ${iconButton('', 'Rename take', 'Pencil', 16)}${iconButton('', 'Remove take', 'Trash2', 16)}`;
       row.querySelector('strong')!.textContent = item.name;
       const [open, edit, remove] = row.querySelectorAll('button');

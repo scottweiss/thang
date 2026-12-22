@@ -8,6 +8,8 @@ declare global {
     thang: {
       runtime: Engine2Runtime;
       getMasterAnalyser(): AnalyserNode | null;
+      getSceneAnalyser(): AnalyserNode | null;
+      nowCycle(): number;
     };
   }
 }
@@ -339,7 +341,7 @@ for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
     await page.getByRole('tab', { name: 'Moods' }).click();
     await expect(page.locator('[data-mood].mood-btn')).toHaveCount(12);
-    for (const stage of ['moods', 'mixTab', 'scoreTab', 'keyBtn', 'exportBtn', 'expandBtn']) {
+    for (const stage of ['moods', 'mixTab', 'scoreTab', 'hookTab', 'inventBtn', 'keyBtn', 'exportBtn', 'expandBtn']) {
       if (stage !== 'moods') await page.locator('#' + stage).click();
       const size = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(size).toBeLessThanOrEqual(width);

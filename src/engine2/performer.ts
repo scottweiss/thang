@@ -13,20 +13,22 @@
  *     last phrase swaps to the mood's fill pattern. Each section now lands.
  */
 
+import type { Voice } from '@strudel/web';
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import { getScaleNotes, noteIndex, noteFromIndex } from '../theory/scales';
 import type {
   Phrase, Voicing, Instrument, Motif, PulseVoicing, PulsePattern,
-  SectionType, Role, Swing,
+  SectionType, Role, Swing, TuneNote,
 } from './types';
 import { chordAt } from './harmony';
+import { stepPitch } from './hook';
 import { CHORD_INTERVALS } from './chord-intervals';
 import {
   smoothVoicing, nearestOctave, pitchFromName, nameFromPitch,
   type Pitch,
 } from './voice-leading';
 import { applyDynamics, phraseEnvelope } from './dynamics';
-import { accentBar, DEFAULT_ACCENT } from './accent';
+import { accentBar, DEFAULT_ACCENT, stepWeight } from './accent';
 
 /** Shared effects orbits: one reverb/delay for all pitched voices, dry-ish drums. */
 export const ORBIT_SPACE = 1;
@@ -38,7 +40,7 @@ function clampOctave(n: number): number {
 }
 
 /** Decorate a note/silence pattern with instrument params. */
-function decorate(pattern: string, inst: Instrument, orbit: number, gainPattern?: string): string {
+export function decorate(pattern: string, inst: Instrument, orbit: number, gainPattern?: string): string {
   const parts: string[] = [pattern];
   parts.push(`.sound("${inst.sound}")`);
   if (inst.attack  !== undefined) parts.push(`.attack(${inst.attack})`);
@@ -68,6 +70,21 @@ function decorate(pattern: string, inst: Instrument, orbit: number, gainPattern?
   if (inst.nudge   !== undefined) parts.push(`.nudge(${inst.nudge})`);
   parts.push(`.orbit(${orbit})`);
   return parts.join('\n  ');
+}
+
+/** The same patch as plain control values, for a note played by hand. It
+ * must agree with `decorate`, which the performer tests compare. */
+export function voiceOf(inst: Instrument, midi: number, orbit = ORBIT_SPACE): Voice {
+  const { sound, fmIndex, fmH, fmEnv, fmDecay, lpf, phaser, room, delay } = inst;
+  const { attack, decay, sustain, release, unison, spread, detune, lpenv, lpattack, lpdecay, lpsustain, vib, vibmod, distort, gain, pan } = inst;
+  const controls = {
+    attack, decay, sustain, release, fmi: fmIndex, fmh: fmH, fmenv: fmEnv, fmdecay: fmDecay, unison, spread, detune,
+    cutoff: lpf, lpenv, lpattack, lpdecay, lpsustain, vib, vibmod, distort, phaserrate: phaser, gain, pan,
+    room, ...(room !== undefined && { roomsize: 3 }),
+    delay, ...(delay !== undefined && { delaysync: 0.1875, delayfeedback: 0.38 }),
+  };
+  const defined = Object.fromEntries(Object.entries(controls).filter(([, value]) => value !== undefined));
+  return { ...defined, s: sound, note: midi, orbit, duration: 0 };
 }
 
 /**
@@ -291,6 +308,54 @@ function renderColor(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, i
     `"${gains.join(' ')}".slow(${phrase.bars})`);
 }
 
+/** Minor-key dominants raise the leading tone. Bend a scale note to a chord
+ * tone right beside it when the chord has stepped outside the scale. */
+export function inflect(pitch: Pitch, phrase: Phrase, scaleNotes: NoteName[], at: number): Pitch {
+  const { root, quality } = chordAt(phrase, scaleNotes, Math.min(phrase.bars - 1, Math.floor(at / 16)));
+  const chord = CHORD_INTERVALS[quality].map(interval => (noteIndex(root) + interval) % 12);
+  const scale = scaleNotes.map(noteIndex);
+  const outside = (delta: number) => {
+    const pc = (((pitch + delta) % 12) + 12) % 12;
+    return chord.includes(pc) && !scale.includes(pc);
+  };
+  if (chord.includes(pitch % 12)) return pitch;
+  return outside(1) ? pitch + 1 : outside(-1) ? pitch - 1 : pitch;
+}
+
+/** The listener's melody. Write all four bars as one sequence so a note can
+ * be held across a bar line, as it was sung. */
+function renderTune(
+  phrase: Phrase, tune: TuneNote[], key: { root: NoteName; scaleType: ScaleType }, inst: Instrument,
+  intensity: number, phraseEnv: number, role: 'lead' | 'color', featured: boolean,
+): string {
+  if (!tune.length) return '';
+  const scaleNotes = getScaleNotes(key.root, key.scaleType);
+  const base = applyDynamics(inst, intensity, role === 'lead' ? phraseEnv : STABLE_PHRASE_ENV, role);
+  // Detail voices are mixed as ornaments. Bring one forward for a whole tune.
+  const dyn = role === 'color' && featured ? { ...base, gain: Math.min(0.2, base.gain * 1.7) } : base;
+  const depth = inst.accent ?? DEFAULT_ACCENT.lead ?? 0;
+  const octave = 4 + (inst.octaveOffset ?? 0);
+  const notes: string[] = [];
+  const gains: string[] = [];
+  let cursor = 0;
+  const rest = (until: number) => {
+    if (until <= cursor) return;
+    notes.push(weighted('~', until - cursor));
+    gains.push(weighted('~', until - cursor));
+  };
+  for (const { at, len, step } of tune) {
+    rest(at);
+    let pitch = inflect(stepPitch(step, key.root, key.scaleType, octave), phrase, scaleNotes, at);
+    while (pitch > 95) pitch -= 12;
+    notes.push(weighted(nameFromPitch(pitch), len));
+    gains.push(weighted((dyn.gain * (1 - depth * (1 - stepWeight(at)))).toFixed(3), len));
+    cursor = at + len;
+  }
+  rest(phrase.bars * 16);
+  return decorate(`note("${notes.join(' ')}").slow(${phrase.bars})`, dyn, ORBIT_SPACE,
+    `"${gains.join(' ')}".slow(${phrase.bars})`);
+}
+
 /**
  * Default arp pattern when a mood enables an arp instrument but doesn't
  * supply its own buildArp(). 16 sixteenth-note steps cycling through
@@ -418,8 +483,16 @@ export function renderPhrase(
   if (voicing.pad) add('pad', renderChord(phrase, scaleNotes, voicing.pad, ORBIT_SPACE, intensity, phraseEnv, 'pad'));
   if (voicing.chord) add('chord', renderChord(phrase, scaleNotes, voicing.chord, ORBIT_SPACE, intensity, phraseEnv));
   if (voicing.arp) add('arp', renderMelody(phrase, scaleNotes, voicing.arp, intensity, phraseEnv, 'arp', ctx.arpMotif ?? DEFAULT_ARP));
-  if (voicing.lead) add('lead', renderMelody(phrase, scaleNotes, voicing.lead, intensity, phraseEnv, 'lead', phrase.motif));
-  if (voicing.color) add('color', renderColor(phrase, scaleNotes, voicing.color, intensity));
+  if (phrase.tune) {
+    const { lead, answer } = phrase.tune;
+    const key = { root: keyRoot, scaleType };
+    if (voicing.lead) add('lead', renderTune(phrase, lead, key, voicing.lead, intensity, phraseEnv, 'lead', true));
+    if (voicing.color) add('color', renderTune(phrase, voicing.lead ? answer : [...lead, ...answer],
+      key, voicing.color, intensity, phraseEnv, 'color', !voicing.lead));
+  } else {
+    if (voicing.lead) add('lead', renderMelody(phrase, scaleNotes, voicing.lead, intensity, phraseEnv, 'lead', phrase.motif));
+    if (voicing.color) add('color', renderColor(phrase, scaleNotes, voicing.color, intensity));
+  }
   if (voicing.pulse && phrase.pulse) {
     add('pulse', renderPulse(phrase, phrase.pulse, voicing.pulse, ctx.isLastPhraseInSection, intensity).code);
   }
