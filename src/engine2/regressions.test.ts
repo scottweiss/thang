@@ -29,8 +29,7 @@ describe('transport and voices', () => {
 describe('played events, independent of mini-notation formatting', () => {
   it('keeps backbeats in place when a fill has a different subdivision', async () => {
     const engine = new Engine2('trance');
-    engine.skipSection();
-    engine.skipPhrase();
+    engine.seekSection(1, 0, engine.getPiece().sections[1].phrases.length - 1);
     const hits = onsets(await evalPattern(engine.getPattern()), 0, 4);
     const snare = hits.filter((h: any) => h.value.s === 'sd').map((h: any) => h.begin);
     expect(snare.slice(0, 6)).toEqual([0.25, 0.75, 1.25, 1.75, 2.25, 2.75]);
@@ -39,8 +38,7 @@ describe('played events, independent of mini-notation formatting', () => {
 
   it('plays fill-only percussion on the last bar, with hat accents', async () => {
     const engine = new Engine2('dnb');
-    engine.skipSection();
-    engine.skipPhrase();
+    engine.seekSection(1, 0, engine.getPiece().sections[1].phrases.length - 1);
     const hits = onsets(await evalPattern(engine.getPattern()), 0, 4);
     expect(hits.filter((h: any) => h.value.s === 'cp').map((h: any) => h.begin)).toEqual([3.875, 3.9375]);
     expect(new Set(hits.filter((h: any) => h.value.s === 'hh').map((h: any) => h.value.gain)).size).toBeGreaterThan(1);

@@ -1,9 +1,9 @@
 /**
- * DnbComposer — liquid drum & bass. Jazzy minor progressions, atmospheric
- * pads, sparse Rhodes-y stabs, sub bass + Reese, fast amen-style breaks.
+ * DnbComposer — liquid drum & bass. A fast break under slow jazz harmony.
  *
- * 168-178 BPM. Dorian / minor. Two-bar chord holds for breathing room.
- * Sparse motivic gestures over fast drums — the genre's contrast point.
+ * Electric piano and long strings float in alone, then the break, and the Reese
+ * bass drops only at Peak. Alto sax and nylon guitar take turns on top.
+ * 168-178 BPM, dorian and minor.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
@@ -35,6 +35,7 @@ const DNB_PROGRESSIONS: readonly Progression[] = [
 
 export class DnbComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'dnb';
+  readonly roomSize = 4;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     const root = this.pick(DNB_ROOTS);
@@ -58,19 +59,19 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.5,
         release: 0.4,
         lpf: 1100,
-        gain: 0.37,
+        gain: 0.405,
         pan: 0.5,
         octaveOffset: -2,         // bass at octave 2 (sub-rumble)
       },
       chord: {
-        // Atmospheric pad — DnB chord stabs ride on pad-y instruments.
-        // Rooted voicing: liquid DnB stabs sound right in root position.
-        ...PRESET.superPad,
-        attack: 0.5,
-        release: 1.8,
-        lpf: 2400,
-        gain: 0.16,
-        room: 0.55,
+        // Long strings, against the fastest drums of any mood
+        groove: 'hold',
+        sound: 'gm_synth_strings_1',
+        attack: 0.35,
+        release: 1.4,
+        lpf: 2600,
+        gain: 0.123,
+        room: 0.5,
         pan: 0.5,
         octaveOffset: -1,
         voiceLeading: 'rooted',
@@ -83,7 +84,7 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.6,
         release: 0.5,
         lpf: 2800,
-        gain: 0.18,
+        gain: 0.334,
         room: 0.4,
         delay: 0.18,
         pan: 0.55,
@@ -95,15 +96,14 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
           [[6, 4, 2], [28, 4, 0], [38, 4, 1], [46, 2, 2]],
           [[12, 4, 2], [34, 6, 0], [44, 4, 1], [58, 6, 2]],
         ],
-        // Vibraphone sparkle — jazz-club texture above the chaos
-        sound: 'gm_vibraphone',
+        sound: 'gm_acoustic_guitar_nylon',
         attack: 0.005,
-        release: 1.4,
+        release: 0.6,
         lpf: 3600,
-        gain: 0.08,
-        room: 0.6,
-        pan: 0.45,
-        octaveOffset: 1,
+        gain: 0.421,
+        room: 0.4,
+        pan: 0.62,
+        octaveOffset: 0,
       },
       arp: {
         // Liquid DnB occasionally rides a sparse Rhodes-y arp underneath
@@ -114,7 +114,7 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.25,
         release: 0.35,
         lpf: 2800,
-        gain: 0.10,
+        gain: 0.212,
         room: 0.4,
         delay: 0.20,
         pan: 0.32,
@@ -128,7 +128,7 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
           attack: 0.001,
           release: 0.30,
           lpf: 2200,
-          gain: 0.47,
+          gain: 0.244,
           pan: 0.5,
         },
         snare: {
@@ -137,7 +137,7 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
           attack: 0.002,
           release: 0.18,
           lpf: 3800,
-          gain: 0.37,
+          gain: 0.192,
           pan: 0.5,
           room: 0.30,
         },
@@ -146,7 +146,7 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
           bank: 'RolandTR909',
           attack: 0.001,
           release: 0.04,
-          gain: 0.155,
+          gain: 0.0804,
           pan: 0.6,
         },
         perc: {
@@ -155,7 +155,7 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
           attack: 0.001,
           release: 0.10,
           lpf: 4500,
-          gain: 0.18,
+          gain: 0.0933,
           pan: 0.48,
         },
       },
@@ -191,16 +191,15 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                              intensity: 0.30 };
+        return { bars: 8, activeRoles: new Set(['chord', 'arp']), intensity: 0.35 };
       case 'build':
-        // Drums enter, arp begins quietly riding the harmony.
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'arp', 'color', 'pulse']),              intensity: 0.55 };
+        return { bars: 16, activeRoles: new Set(['chord', 'arp', 'color', 'pulse']), intensity: 0.60 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.85 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']), intensity: 0.90 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['chord', 'lead', 'color']),                              intensity: 0.45 };
+        return { bars: 8, activeRoles: new Set(['chord', 'lead', 'pulse']), intensity: 0.45 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.75 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']), intensity: 0.75 };
     }
   }
 
@@ -219,7 +218,11 @@ export class DnbComposer extends ComposerRandom implements MoodComposer {
   }
 
   buildPulse(sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): PulsePattern | null {
-    if (sectionType === 'intro' || sectionType === 'breakdown') return null;
+    if (sectionType === 'intro') return null;
+    // The break drops to half speed under the sax.
+    if (sectionType === 'breakdown') {
+      return { baseline: { snare: '~ ~ ~ ~ ~ ~ ~ ~ sd ~ ~ ~ ~ ~ ~ ~', hat: 'hh ~ ~ ~ hh ~ ~ ~ hh ~ ~ ~ hh ~ hh ~' } };
+    }
     // Amen-flavoured break at 16-step resolution. At 170 BPM the 16ths
     // fly — that's the genre's energy. Kick on 1 + "and of 3", classic
     // amen snare on 2 + 4, fast riding hats.

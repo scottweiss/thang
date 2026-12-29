@@ -138,7 +138,7 @@ export function nextCycle(origin = 0, grid = 0): number {
   const clock = repl?.scheduler;
   if (!clock?.started) return 0;
   const next = grid ? nextOnGrid(queriedUntil(), origin, grid) : queriedUntil();
-  rack?.release(nowSeconds() + Math.max(0, (next - nowCycle()) / clock.cps - 0.02));
+  rack?.release(nowSeconds() + Math.max(0, (next - nowCycle()) / clock.cps - 0.02), grid > 0);
   return next;
 }
 

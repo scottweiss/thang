@@ -282,5 +282,6 @@ export class Dialogs {
 
 function filename(take: Take, format: string, section: string, phrase?: number): string {
   const suffix = (section && '-' + section) + (phrase === undefined ? '' : '-' + (phrase + 1));
-  return `thang-${take.mood}-${take.tempo}bpm-${take.seed.toString(36)}-${take.generation + 1}${suffix}.${format === 'wav' ? 'wav' : 'mid'}`;
+  const mood = MOODS[take.mood].name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `thang-${mood}-${take.tempo}bpm-${take.seed.toString(36)}-${take.generation + 1}${suffix}.${format === 'wav' ? 'wav' : 'mid'}`;
 }

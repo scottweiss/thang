@@ -1,9 +1,12 @@
-import { developMotif, pickVariant } from './motif-development';
+import { developMotif, passLines, pickVariant, sectionLines, type Lines } from './motif-development';
 import type { Mood, ScaleType } from '../types';
-import type { Arrangement, Piece, Section, Phrase, SectionType, Motif } from './types';
+import type { Arrangement, Piece, Section, Phrase, SectionType, Voicing, SectionShape } from './types';
 import { harmonize } from './harmony';
 import { setHook, type Hook } from './hook';
 import { variationSeed } from './random';
+import { takeVoicing } from './palette';
+import { developPulse } from './drums';
+import { rhythmIndex } from './rhythm';
 import type { MoodComposer } from './mood-composer';
 import { PlantasiaComposer } from './plantasia';
 import { TranceComposer } from './trance';
@@ -48,9 +51,10 @@ function buildPhrase(
   sectionType: SectionType,
   phraseIdx: number,
   totalPhrases: number,
-  baseMotif: Motif,
+  lines: Lines,
   detail: number,
   previous?: Phrase,
+  afterDominant = false,
 ): Phrase {
   // Defer to the composer's cadence judgment. Composers already know to
   // close on peak's last phrase and lean to V on intro/build endings —
@@ -60,6 +64,9 @@ function buildPhrase(
   const draw = () => harmonize(composer.buildProgression(scaleType), scaleType,
     composer.name, cadence, composer.tonicQuality?.());
   let prog = draw();
+  // A half cadence asks the next section to answer on the tonic. Draw
+  // from this mood's own changes, keeping the rest of the progression intact.
+  for (let i = 0; afterDominant && i < 8 && prog.degrees[0] !== 0; i++) prog = draw();
   // Keep the recurring hook, but give it a different harmonic setting.
   // Bound retries because a composer is free to use a single progression.
   for (let i = 0; previous && i < 4 &&
@@ -72,7 +79,10 @@ function buildPhrase(
   const motifSlots = composer.motifSlots(bars);
   // Phrase-level motif development from the section's base motif.
   const variant = pickVariant(phraseIdx, totalPhrases, detail);
-  const motif = developMotif(baseMotif, variant);
+  const motif = developMotif(lines.call, variant);
+  const reply = developMotif(lines.reply, variant);
+  // Let the melody breathe where the arrangement thins out.
+  if (sectionType === 'breakdown' && motifSlots.filter(Boolean).length > 2) motifSlots[1] = false;
   const pulse = composer.buildPulse?.(sectionType, phraseIdx, totalPhrases) ?? null;
   return {
     bars,
@@ -80,6 +90,7 @@ function buildPhrase(
     chordDegrees: prog.degrees,
     chordQualities: prog.qualities,
     motif,
+    reply,
     motifSlots,
     detail,
     cadence,
@@ -97,29 +108,74 @@ function withHook(
   return { ...phrase, ...setHook(hook, { composer, scaleType, section, index, total, cadence: phrase.cadence, seed, previous, vary }) };
 }
 
-function buildSection(composer: MoodComposer, scaleType: ScaleType, type: SectionType, seed: number, hook?: Hook): Section {
-  const shape = composer.sectionShape(type);
-  // Someone has to carry the tune, even in a section written as a bed.
-  if (hook && !shape.activeRoles.has('lead')) shape.activeRoles.add('color');
-  const phrasesPerSection = Math.max(1, Math.floor(shape.bars / 4));
-  // ONE base motif per section — phrases derive from it via developMotif().
-  const baseMotif = composer.buildMotif(scaleType);
-  const phrases: Phrase[] = [];
-  for (let i = 0; i < phrasesPerSection; i++) {
-    phrases.push(buildPhrase(composer, scaleType, type, i, phrasesPerSection, baseMotif,
-      variationSeed(seed, i), phrases[i - 1]));
+/** Keep the bar count fixed for the clock, but let different players take
+ * the foreground. Thin the second Peak, then give the third Breakdown
+ * to the answering voice. The full band returns with the original theme. */
+function orchestrate(shape: SectionShape, type: SectionType, pass: number, hook?: Hook): void {
+  const roles = shape.activeRoles;
+  if (pass % 4 === 1 && type === 'peak') {
+    roles.delete(roles.has('lead') ? 'color' : 'pad');
   }
-  if (hook) {
-    phrases.forEach((phrase, i) => {
-      phrases[i] = withHook(composer.name, scaleType, type, phrase, i, phrasesPerSection, variationSeed(seed, i), hook, phrases[i - 1]);
-    });
+  if (pass % 4 === 2 && type === 'breakdown') {
+    if (roles.has('lead')) {
+      roles.delete('lead');
+      roles.add('color');
+    } else if (roles.has('bass')) roles.delete('bass');
+    else roles.add('bass');
   }
-  return { type, shape, phrases, baseMotif };
+  if (hook && !roles.has('lead')) roles.add('color');
 }
 
-function arrange(composer: MoodComposer, scale: ScaleType, seed: number, hook?: Hook): Arrangement {
-  const sections = SECTION_ORDER.map((type, index) => buildSection(composer, scale, type, variationSeed(seed, index), hook));
-  return { sections, arpMotif: composer.buildArp?.(scale) };
+/** Independent section streams let a late start recover just the preceding
+ * Groove for voice leading, even on the hundred-thousandth pass. */
+function arrange(mood: Mood, scale: ScaleType, seed: number, pass: number, hook?: Hook): Arrangement {
+  const Composer = COMPOSERS[mood];
+  const theme = new Composer(variationSeed(seed, 11)).buildMotif(scale);
+  const rhythm = rhythmIndex(seed);
+
+  function writePass(generation: number) {
+    const passSeed = generation === 0 ? seed : variationSeed(seed, generation);
+    const counter = new Composer(variationSeed(passSeed, 12)).buildMotif(scale);
+    const pair = passLines(theme, counter, generation);
+
+    return (type: SectionType): Section => {
+      const index = SECTION_ORDER.indexOf(type);
+      const sectionSeed = variationSeed(passSeed, index);
+      const composer = new Composer(sectionSeed);
+      const shape = composer.sectionShape(type);
+      orchestrate(shape, type, generation, hook);
+      const count = shape.bars / 4;
+      const lines = sectionLines(pair, type);
+      const before = type === 'build' && generation ? 'groove' : SECTION_ORDER[index - 1];
+      const previousCount = before ? composer.sectionShape(before).bars / 4 : 0;
+      const resolve = before && composer.cadenceFor(before, previousCount - 1, previousCount) === 'half';
+      const phrases: Phrase[] = [];
+      for (let i = 0; i < count; i++) {
+        const detail = variationSeed(sectionSeed, i);
+        const phrase = buildPhrase(composer, scale, type, i, count, lines, detail, phrases[i - 1], i === 0 && resolve);
+        phrase.pulse = developPulse(phrase.pulse ?? null, mood, type, rhythm, generation, i);
+        phrases.push(phrase);
+      }
+      if (hook) {
+        phrases.forEach((phrase, i) => {
+          phrases[i] = withHook(mood, scale, type, phrase, i, count, variationSeed(sectionSeed, i), hook, phrases[i - 1]);
+        });
+      }
+      return { type, shape, phrases, baseMotif: lines.call };
+    };
+  }
+
+  const sections = SECTION_ORDER.map(writePass(pass));
+  const priorGroove = pass ? writePass(pass - 1)('groove') : undefined;
+  const arpMotif = new Composer(variationSeed(seed, pass)).buildArp?.(scale);
+  return { sections, priorGroove, arpMotif };
+}
+
+/** One reverb serves the whole band. Give every player the same room. */
+function inRoom({ pulse, ...pitched }: Voicing, roomSize: number): Voicing {
+  const place = <T extends object>(parts: T) =>
+    Object.fromEntries(Object.entries(parts).map(([name, inst]) => [name, { ...inst, roomSize }]));
+  return { ...place(pitched), ...(pulse && { pulse: place(pulse) }) };
 }
 
 export function composePiece(mood: Mood, seed: number, hook?: Hook): Piece {
@@ -127,12 +183,12 @@ export function composePiece(mood: Mood, seed: number, hook?: Hook): Piece {
   const composer = new COMPOSERS[mood](seed);
   const key = composer.pickKey();
   const tempo = Math.floor(composer.pickTempo());
-  const voicing = composer.pickVoicing();
+  const voicing = takeVoicing(mood, seed, inRoom(composer.pickVoicing(), composer.roomSize));
   return {
     key,
     tempo,
     voicing,
-    ...arrange(composer, key.scaleType, seed, hook),
+    ...arrange(mood, key.scaleType, seed, 0, hook),
     hook,
     currentSectionIdx: 0,
     currentPhraseIdx: 0,
@@ -141,8 +197,8 @@ export function composePiece(mood: Mood, seed: number, hook?: Hook): Piece {
   };
 }
 
-export function composePass(piece: Piece, seed: number): Arrangement {
-  return arrange(new COMPOSERS[piece.moodName](seed), piece.key.scaleType, seed, piece.hook);
+export function composePass(piece: Piece, seed: number, pass: number): Arrangement {
+  return arrange(piece.moodName, piece.key.scaleType, seed, pass, piece.hook);
 }
 
 /** One independently seeded phrase. No edits can change the random stream
@@ -152,6 +208,10 @@ export function composeVariation(piece: Piece, sectionIndex: number, index: numb
   const section = piece.sections[sectionIndex];
   const scale = piece.key.scaleType;
   const { type, phrases: { length } } = section;
-  const phrase = buildPhrase(composer, scale, type, index, length, composer.buildMotif(scale), seed);
+  const lines = { call: composer.buildMotif(scale), reply: section.baseMotif };
+  const phrase = buildPhrase(composer, scale, type, index, length, lines, seed);
+  // Keep the take's underlying beat while rewriting fills and answers.
+  const pulse = section.phrases[index].pulse;
+  if (pulse && phrase.pulse) phrase.pulse.baseline = pulse.baseline;
   return piece.hook ? withHook(piece.moodName, scale, type, phrase, index, length, seed, piece.hook, undefined, true) : phrase;
 }

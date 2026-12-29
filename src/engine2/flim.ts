@@ -1,15 +1,14 @@
 /**
- * FlimComposer — Aphex Twin *Selected Ambient Works II* — fragile, childlike,
- * lullaby tones. Music box lead, celesta color, soft pad chords, sine sub.
- * No drums. Slow, bright, tension-free.
+ * FlimComposer — a music box on a windowsill. Fragile, childlike, high.
  *
- * 66-80 BPM. Major and lydian keys only. Delicate stepwise motifs.
+ * Music box lead, celesta figures, rolled harp chords and a soft ocarina.
+ * Nothing sustains, so every part is a bright small sound that dies away, with
+ * one low sine under it. No drums or pads. 66-80 BPM, major and lydian.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
-import { PRESET } from './voices';
 import { ComposerRandom } from './random';
 
 const FLIM_ROOTS: readonly NoteName[] = ['C', 'D', 'F', 'G', 'A', 'Bb'];
@@ -31,6 +30,7 @@ const FLIM_PROGRESSIONS: readonly Progression[] = [
 
 export class FlimComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'flim';
+  readonly roomSize = 5;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     const root = this.pick(FLIM_ROOTS);
@@ -55,19 +55,23 @@ export class FlimComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.6,
         release: 1.5,
         lpf: 500,
-        gain: 0.245,
+        gain: 0.459,
         pan: 0.5,
         octaveOffset: -2,
+        groove: 'hold',
       },
       chord: {
-        ...PRESET.warmPad,
-        attack: 0.9,
-        release: 2.5,
-        lpf: 2000,
-        gain: 0.16,
-        room: 0.5,
-        pan: 0.5,
-        octaveOffset: -1,
+        groove: 'roll',
+        sound: 'gm_orchestral_harp',
+        attack: 0.005,
+        decay: 0.9,
+        sustain: 0.2,
+        release: 1.4,
+        lpf: 3000,
+        gain: 0.201,
+        room: 0.45,
+        pan: 0.36,
+        octaveOffset: 0,
       },
       lead: {
         sound: 'gm_music_box',
@@ -76,10 +80,10 @@ export class FlimComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.1,
         release: 1.8,
         lpf: 3400,
-        gain: 0.18,
+        gain: 0.534,
         room: 0.55,
         pan: 0.62,
-        octaveOffset: 0,
+        octaveOffset: 1,
       },
       color: {
         responses: [
@@ -87,18 +91,18 @@ export class FlimComposer extends ComposerRandom implements MoodComposer {
           [[16, 6, 2], [28, 4, 1], [56, 4, 0]],
           [[8, 4, 2], [22, 4, 0], [42, 2, 1], [46, 2, 2]],
         ],
-        sound: 'gm_celesta',
-        attack: 0.005,
-        release: 1.6,
-        lpf: 3800,
-        gain: 0.07,
+        sound: 'gm_ocarina',
+        attack: 0.06,
+        release: 0.6,
+        lpf: 3400,
+        gain: 0.261,
         room: 0.65,
-        pan: 0.35,
-        octaveOffset: 1,
+        pan: 0.45,
+        octaveOffset: 0,
       },
       arp: {
-        sound: 'gm_orchestral_harp', attack: 0.005, decay: 0.7, sustain: 0.2,
-        release: 1.1, lpf: 3000, gain: 0.135, room: 0.5, pan: 0.32, octaveOffset: 0,
+        sound: 'gm_celesta', attack: 0.005, release: 1.2, lpf: 4200,
+        gain: 0.153, room: 0.5, pan: 0.7, octaveOffset: 1,
       },
     };
   }
@@ -130,15 +134,16 @@ export class FlimComposer extends ComposerRandom implements MoodComposer {
     // Flim never shouts — intensity capped at 0.55.
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                 intensity: 0.25 };
+        return { bars: 8, activeRoles: new Set(['lead', 'arp']), intensity: 0.30 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'arp']),          intensity: 0.35 };
+        return { bars: 8, activeRoles: new Set(['bass', 'chord', 'arp', 'color']), intensity: 0.40 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'arp']),         intensity: 0.55 };
+        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'arp']), intensity: 0.55 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                 intensity: 0.30 };
+        return { bars: 8, activeRoles: new Set(['chord', 'lead']), intensity: 0.35 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color']),         intensity: 0.45 };
+        // Long enough for the tune to change shape before it comes home
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color']), intensity: 0.45 };
     }
   }
 

@@ -1,16 +1,7 @@
 /**
- * SyroComposer — Aphex Twin *SYRO* — IDM chaos rendered through engine2's
- * phrase-first constraint. Engine2 can't do tick-level variation cheaply,
- * so we lean on:
- *   - jagged motif intervals (wide chord-tone leaps, asymmetric rhythms)
- *   - fast harmonic rhythm (1 bar per chord; unpredictable progressions)
- *   - polyrhythmic / non-4-on-the-floor drum patterns
- *   - four drum voices including perc (clap/rim)
- *
- * Expect syro to sound a bit more constrained than v1's tick-chaos version;
- * that's the architectural trade-off.
- *
- * 118-140 BPM. Phrygian / dorian / minor modes.
+ * Acid Breaks — jagged, tightly gated phrases against a displaced
+ * electro beat. FM chops and a very short room leave the filter exposed.
+ * 118–140 BPM in Phrygian, Dorian and minor modes.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
@@ -36,6 +27,7 @@ const SYRO_PROGRESSIONS: readonly Progression[] = [
 
 export class SyroComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'syro';
+  readonly roomSize = 1.2;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     const root = this.pick(SYRO_ROOTS);
@@ -58,29 +50,32 @@ export class SyroComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.2,
         release: 0.12,
         lpf: 1400,
-        gain: 0.30,
+        gain: 0.785,
         pan: 0.5,
         octaveOffset: -2,
       },
       chord: {
         groove: 'chop',
         sound: 'sine', fmIndex: 1.8, fmH: 1.5, fmDecay: 0.35, fmEnv: 'exp',
-        attack: 0.018,
-        release: 1.2,
+        attack: 0.005,
+        decay: 0.2,
+        sustain: 0.3,
+        release: 0.25,
         lpf: 2400,
-        gain: 0.19,
+        gain: 0.272,
         room: 0.35,
         pan: 0.5,
         octaveOffset: -1,
       },
       lead: {
-        sound: 'square', lpenv: 1.8, lpattack: 0.003, lpdecay: 0.15, lpsustain: 0.1,
+        // An acid line: a saw through a squealing filter
+        sound: 'sawtooth', lpq: 12, lpenv: 3.4, lpattack: 0.003, lpdecay: 0.16, lpsustain: 0.08, distort: 0.2,
         attack: 0.01,
         decay: 0.18,
         sustain: 0.4,
-        release: 0.2,
-        lpf: 3200,
-        gain: 0.135,
+        release: 0.08,
+        lpf: 620,
+        gain: 0.379,
         room: 0.25,
         delay: 0.22,
         pan: 0.63,
@@ -96,7 +91,7 @@ export class SyroComposer extends ComposerRandom implements MoodComposer {
         attack: 0.005,
         release: 0.8,
         lpf: 4000,
-        gain: 0.08,
+        gain: 0.3,
         room: 0.45,
         pan: 0.47,
         octaveOffset: 1,
@@ -108,7 +103,7 @@ export class SyroComposer extends ComposerRandom implements MoodComposer {
           attack: 0.001,
           release: 0.18,
           lpf: 2800,
-          gain: 0.70,
+          gain: 1.22,
           pan: 0.5,
         },
         snare: {
@@ -117,7 +112,7 @@ export class SyroComposer extends ComposerRandom implements MoodComposer {
           attack: 0.002,
           release: 0.15,
           lpf: 4200,
-          gain: 0.38,
+          gain: 0.663,
           pan: 0.5,
           room: 0.2,
         },
@@ -126,7 +121,7 @@ export class SyroComposer extends ComposerRandom implements MoodComposer {
           bank: 'RolandTR808',
           attack: 0.001,
           release: 0.04,
-          gain: 0.26,
+          gain: 0.453,
           pan: 0.55,
         },
         perc: {
@@ -135,7 +130,7 @@ export class SyroComposer extends ComposerRandom implements MoodComposer {
           attack: 0.001,
           release: 0.12,
           lpf: 5000,
-          gain: 0.24,
+          gain: 0.419,
           pan: 0.48,
         },
       },
@@ -164,18 +159,18 @@ export class SyroComposer extends ComposerRandom implements MoodComposer {
   }
 
   sectionShape(type: SectionType): SectionShape {
+    // Drums and bass at once — chaos enters sooner.
     switch (type) {
       case 'intro':
-        // Short intro — chaos enters sooner
-        return { bars: 4,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.45 };
+        return { bars: 4, activeRoles: new Set(['bass', 'pulse']), intensity: 0.50 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'pulse']),            intensity: 0.65 };
+        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'color', 'pulse']), intensity: 0.65 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.90 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']), intensity: 0.90 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['chord', 'lead', 'color']),                     intensity: 0.50 };
+        return { bars: 8, activeRoles: new Set(['chord', 'lead', 'color', 'pulse']), intensity: 0.50 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.80 };
+        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']), intensity: 0.80 };
     }
   }
 
@@ -186,13 +181,12 @@ export class SyroComposer extends ComposerRandom implements MoodComposer {
 
   cadenceFor(sectionType: SectionType, phraseIdx: number, totalPhrases: number): CadenceType {
     const isLast = phraseIdx === totalPhrases - 1;
-    // syro mostly refuses resolution — "open" everywhere except final peak phrase
+    // Keep the harmony open until the end of the peak.
     if (sectionType === 'peak' && isLast) return 'half';
     return 'open';
   }
 
   buildPulse(sectionType: SectionType, phraseIdx: number, _totalPhrases: number): PulsePattern | null {
-    if (sectionType === 'intro') return null;
     if (sectionType === 'breakdown') {
       return {
         baseline: {

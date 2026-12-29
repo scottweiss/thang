@@ -14,7 +14,7 @@
  *   recap      — alias for identity, used to mark phrase-of-closure
  */
 
-import type { Motif } from './types';
+import type { Motif, SectionType } from './types';
 
 export type MotifVariant = 'identity' | 'sequence' | 'fragment' | 'augment' | 'invert' | 'recap';
 
@@ -85,4 +85,36 @@ export function developMotif(base: Motif, variant: MotifVariant): Motif {
 
 function cloneMotif(m: Motif): Motif {
   return { pitches: [...m.pitches], rhythm: [...m.rhythm], length: m.length };
+}
+
+/** Two related lines, traded between sections. A fresh counterline on each
+ * pass lets the listener hear the same theme in a different conversation. */
+export interface Lines {
+  call: Motif;
+  reply: Motif;
+}
+
+export function passLines(theme: Motif, counter: Motif, pass: number): Lines {
+  if (theme.pitches.join() === counter.pitches.join() && theme.rhythm.join() === counter.rhythm.join()) {
+    counter = developMotif(counter, 'sequence');
+  }
+  switch (pass % 4) {
+    case 1: return { call: developMotif(theme, 'invert'), reply: counter };
+    case 2: return { call: counter, reply: theme };
+    case 3: return { call: theme, reply: developMotif(counter, 'sequence') };
+    default: return { call: theme, reply: counter };
+  }
+}
+
+export function sectionLines({ call, reply }: Lines, type: SectionType): Lines {
+  switch (type) {
+    case 'intro': return { call: developMotif(call, 'fragment'), reply: developMotif(reply, 'fragment') };
+    case 'build': return { call: developMotif(call, 'sequence'), reply: developMotif(call, 'fragment') };
+    case 'peak': return { call, reply };
+    case 'breakdown': return {
+      call: developMotif(developMotif(call, 'fragment'), 'augment'),
+      reply: developMotif(reply, 'fragment'),
+    };
+    case 'groove': return { call: reply, reply: call };
+  }
 }

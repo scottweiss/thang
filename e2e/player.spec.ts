@@ -99,7 +99,7 @@ test('foreground recovery respects Pause and a closed audio device can be retrie
 });
 
 test('first keypress plays the selected mood, even if sample hosts are offline', async ({ page }) => {
-  await page.getByRole('button', { name: 'Avril', exact: true }).click();
+  await page.getByRole('button', { name: 'Waltz', exact: true }).click();
   await page.keyboard.press('Space');
   await expect(page.locator('#playBtn')).toHaveAccessibleName(/Pause/);
   expect((await state(page)).mood).toBe('avril');
@@ -207,7 +207,7 @@ test('a solo for a missing role cannot silence an entire linked take', async ({ 
 
 test('a saved solo resting in the intro offers a cue and a fully muted mix can be restored', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  const link = './#v=1&m=downtempo&s=19&k=C&t=175&w=0&solo=lead';
+  const link = './#v=1&m=disco&s=19&k=C&t=175&w=0&solo=lead';
   await page.goto(link);
   const cue = page.locator('#mixCue');
   await expect(cue).toContainText('Intro is silent in this mix.');
@@ -261,9 +261,11 @@ test('can cancel a render, download actual multitrack MIDI and an exact length P
     const file = page.waitForEvent('download', { timeout: 25000 });
     await page.locator('#download').click();
     const download = await file;
+    expect(download.suggestedFilename()).toMatch(/^thang-waltz-150bpm-/);
     const data = await readFile(await download.path());
     if (format === 'midi') {
       expect(data.toString('ascii', 0, 4)).toBe('MThd');
+      expect(data.includes('Waltz')).toBe(true);
       expect(data.readUInt16BE(8)).toBe(1);
       expect(data.readUInt16BE(10)).toBeGreaterThanOrEqual(4);
       expect(data.includes('Bass')).toBe(true);

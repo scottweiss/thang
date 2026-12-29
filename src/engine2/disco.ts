@@ -10,7 +10,6 @@
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
-import { PRESET } from './voices';
 import { ComposerRandom } from './random';
 
 const DISCO_ROOTS: readonly NoteName[] = ['C', 'D', 'E', 'F', 'G', 'A', 'Bb'];
@@ -36,6 +35,7 @@ const DISCO_PROGRESSIONS: readonly Progression[] = [
 
 export class DiscoComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'disco';
+  readonly roomSize = 2;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     return { root: this.pick(DISCO_ROOTS), scaleType: 'major' };
@@ -59,7 +59,7 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.15,
         release: 0.08,
         lpf: 1800,
-        gain: 0.32,
+        gain: 0.922,
         pan: 0.5,
         octaveOffset: -2,
       },
@@ -71,7 +71,7 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.3,
         release: 0.35,
         lpf: 3000,
-        gain: 0.19,
+        gain: 0.266,
         room: 0.2,
         pan: 0.5,
         octaveOffset: -1,
@@ -84,7 +84,7 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.2,
         release: 0.08,
         lpf: 3200,
-        gain: 0.18,
+        gain: 0.515,
         room: 0.15,
         pan: 0.67,
         octaveOffset: 0,
@@ -100,7 +100,7 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
         attack: 0.8,
         release: 1.5,
         lpf: 2800,
-        gain: 0.08,
+        gain: 0.318,
         room: 0.4,
         pan: 0.5,
         octaveOffset: 0,
@@ -113,26 +113,24 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
         attack: 0.6,
         release: 2.0,
         lpf: 2400,
-        gain: 0.10,
+        gain: 0.107,
         room: 0.45,
         pan: 0.41,
         octaveOffset: -1,
         voiceLeading: 'rooted',
       } satisfies Instrument,
       arp: {
-        // Synth-disco era arpeggiator (Donna Summer "I Feel Love" lineage):
-        // bright plucky synth running 16ths, heavy delay for cascade.
-        ...PRESET.pluckArp,
-        attack: 0.005,
-        decay: 0.1,
-        sustain: 0.2,
-        release: 0.12,
-        lpf: 4000,
-        gain: 0.13,
-        room: 0.20,
-        delay: 0.25,
-        pan: 0.55,
-        octaveOffset: 1,
+        // Sixteenth-note rhythm guitar, muted tight in the Nile Rodgers manner
+        sound: 'gm_electric_guitar_clean',
+        attack: 0.003,
+        decay: 0.09,
+        sustain: 0.12,
+        release: 0.05,
+        lpf: 4200,
+        gain: 0.26,
+        room: 0.12,
+        pan: 0.3,
+        octaveOffset: 0,
       } satisfies Instrument,
       pulse: {
         kick: {
@@ -142,16 +140,17 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
           attack: 0.001,
           release: 0.2,
           lpf: 3000,
-          gain: 0.58,
+          gain: 0.291,
           pan: 0.5,
         },
         snare: {
           sound: 'sd',
+          layer: { sound: 'cp', gain: 0.121, nudge: 0.006 },
           bank: 'LinnDrum',
           attack: 0.002,
           release: 0.18,
           lpf: 4800,
-          gain: 0.34,
+          gain: 0.17,
           pan: 0.5,
           room: 0.18,
         },
@@ -161,7 +160,7 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
           bank: 'LinnDrum',
           attack: 0.001,
           release: 0.04,
-          gain: 0.2,
+          gain: 0.1,
           pan: 0.6,
         },
         perc: {
@@ -170,7 +169,7 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
           bank: 'LinnDrum',
           attack: 0.001,
           release: 0.22,
-          gain: 0.21,
+          gain: 0.105,
           pan: 0.38,
         },
       },
@@ -193,9 +192,8 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
       [0, 4, 2, 1],        // 1-root+oct-5-3 with octave leap
     ];
     const pitches = this.pick(hooks);
-    // Eighth notes — snappy and on-time
-    const rhythm = pitches.map(() => 0.5);
-    return { pitches: [...pitches], rhythm, length: pitches.length * 0.5 };
+    const rhythm = this.pick([[0.25, 0.75, 0.5, 0.5], [0.75, 0.25, 0.75, 0.25], [0.5, 0.25, 0.5, 1.25]]);
+    return { pitches: [...pitches], rhythm, length: rhythm.reduce((a, b) => a + b, 0) };
   }
 
   buildArp(_scaleType: ScaleType): Motif {
@@ -210,15 +208,15 @@ export class DiscoComposer extends ComposerRandom implements MoodComposer {
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 4,  activeRoles: new Set(['bass', 'pad', 'pulse']),                                  intensity: 0.45 };
+        return { bars: 4, activeRoles: new Set(['bass', 'pulse']), intensity: 0.50 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pad', 'arp', 'pulse', 'color']),         intensity: 0.65 };
+        return { bars: 8, activeRoles: new Set(['bass', 'chord', 'pad', 'pulse']), intensity: 0.65 };
       case 'peak':
         return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'arp', 'pulse', 'color']), intensity: 0.95 };
       case 'breakdown':
-        return { bars: 4,  activeRoles: new Set(['bass', 'pad', 'chord', 'pulse']),                         intensity: 0.55 };
+        return { bars: 8, activeRoles: new Set(['bass', 'arp', 'color', 'pulse']), intensity: 0.55 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'arp', 'pulse', 'color']), intensity: 0.85 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'pulse', 'color']), intensity: 0.85 };
     }
   }
 

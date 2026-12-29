@@ -11,7 +11,7 @@
  * sectionShape.activeRoles.
  */
 
-import type { Instrument, Role, SectionType } from './types';
+import type { Instrument, Role, SectionShape, SectionType } from './types';
 
 /**
  * Apply section-level dynamics to an Instrument. Returns a NEW Instrument
@@ -90,4 +90,39 @@ export function phraseEnvelope(
 
 function clamp01(x: number): number {
   return Math.max(0, Math.min(1, x));
+}
+
+/** Blend the energy of neighboring sections for the parts that play through.
+ * An instrument uses a single envelope/filter setting for a whole phrase.
+ * Individual attacks below can move much faster. */
+export function phraseIntensity(
+  type: SectionType, section: SectionShape, index: number, count: number, previous?: SectionShape, next?: SectionShape,
+): number {
+  const target = section.intensity;
+  const entry = index === 0 && previous ? (previous.intensity - target) * 0.25 : 0;
+  const exit = index === count - 1 && next ? (next.intensity - target) * 0.25 : 0;
+  const ramp = (phraseEnvelope(index, count, type) - 0.5) * 0.19;
+  return clamp01(target + entry + exit + ramp);
+}
+
+/** Attack weights, by bar. The rhythm section establishes the new downbeat
+ * first. High parts enter later and leave earlier, clearing space for a fill.
+ * Never retrigger a held chord or touch the release of a sounding note. */
+const ENTRANCE: Record<Role, number[]> = {
+  bass:  [0.74, 0.94, 1, 1],
+  pulse: [0.68, 0.9, 1, 1],
+  chord: [0.67, 0.9, 1, 1],
+  pad:   [0.56, 0.8, 0.96, 1],
+  arp:   [0.42, 0.74, 0.94, 1],
+  lead:  [0.8, 0.96, 1, 1],
+  color: [0.38, 0.65, 0.9, 1],
+};
+
+export function transition(
+  pattern: string, role: Role, entering: boolean, leaving: boolean,
+): string {
+  if (!entering && !leaving) return pattern;
+  const curve = ENTRANCE[role];
+  const weights = curve.map((value, i) => Math.min(entering ? value : 1, leaving ? curve[3 - i] : 1));
+  return `${pattern}.mul(gain("${weights.join(' ')}".slow(4)))`;
 }

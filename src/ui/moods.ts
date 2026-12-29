@@ -23,11 +23,11 @@ export const MOODS: Record<Mood, MoodArt> = {
   ambient:   art('Ambient', '#80c8ff', '#0d2039', '#315f9b', '#fbf8e9', '#a4e5fd', '#81daff', '#8895eb'),
   lofi:      art('Lo-fi', '#eeb768', '#2a1926', '#a9505f', '#fff4d6', '#ffa265', '#ffce82', '#da8298'),
   disco:     art('Disco', '#f28bc4', '#311632', '#bb3761', '#fff4bb', '#ff9b48', '#ff99a2', '#e364dc'),
-  avril:     art('Avril', '#ffc5a3', '#2c202b', '#91504b', '#faf6dc', '#f7a276', '#ffe2b0', '#e79085'),
+  avril:     art('Waltz', '#ffc5a3', '#2c202b', '#91504b', '#faf6dc', '#f7a276', '#ffe2b0', '#e79085'),
   blockhead: art('Blockhead', '#ed916f', '#221b24', '#b4482a', '#ffe0b5', '#fe803b', '#f97450', '#dc9855'),
-  flim:      art('Flim', '#92d7cf', '#102b36', '#408592', '#fffde2', '#9deec2', '#91f7e7', '#8498d5'),
-  xtal:      art('Xtal', '#93abff', '#151933', '#4b59a1', '#fff2ff', '#e7a2fb', '#84afff', '#d58afa'),
-  syro:      art('Syro', '#d1dc69', '#1c271e', '#708d3f', '#fffed2', '#d7f564', '#edf969', '#48bea2'),
+  flim:      art('Music Box', '#92d7cf', '#102b36', '#408592', '#fffde2', '#9deec2', '#91f7e7', '#8498d5'),
+  xtal:      art('Dream Dub', '#93abff', '#151933', '#4b59a1', '#fff2ff', '#e7a2fb', '#84afff', '#d58afa'),
+  syro:      art('Acid Breaks', '#d1dc69', '#1c271e', '#708d3f', '#fffed2', '#d7f564', '#edf969', '#48bea2'),
   dnb:       art('Drum & Bass', '#db90ff', '#201536', '#a5448b', '#ffe9dd', '#ff608d', '#ff8ae2', '#938aff'),
 };
 

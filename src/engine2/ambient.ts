@@ -1,7 +1,7 @@
 /**
- * AmbientComposer — Eno/Budd territory. Very slow, very sparse, no drums,
- * no sharp melody. A held chord is a statement. Phrases are 4 bars but
- * one chord may span all 4.
+ * AmbientComposer — Eno and Budd. No beat and no tune, only a wide slow pad
+ * that never quite repeats, a drone under it, and single piano notes left to
+ * ring in an enormous room. One chord may last the whole phrase.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
@@ -34,6 +34,7 @@ const AMBIENT_PROGRESSIONS: readonly Progression[] = [
 
 export class AmbientComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'ambient';
+  readonly roomSize = 8;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     return { root: this.pick(AMBIENT_ROOTS), scaleType: this.pick(AMBIENT_SCALES) };
@@ -53,17 +54,17 @@ export class AmbientComposer extends ComposerRandom implements MoodComposer {
         attack: 2.0,
         release: 4.0,
         lpf: 400,
-        gain: 0.26,
+        gain: 0.309,
         pan: 0.5,
         octaveOffset: -2,
       },
       chord: {
         groove: 'hold',
         ...PRESET.superPad,
-        attack: 1.5,
-        release: 3.5,
-        lpf: 1800,
-        gain: 0.17,
+        attack: 2.6,
+        release: 4.5,
+        lpf: 1500,
+        gain: 0.131,
         room: 0.7,
         pan: 0.5,
         octaveOffset: -1,
@@ -71,7 +72,7 @@ export class AmbientComposer extends ComposerRandom implements MoodComposer {
       // An upper harmonic emerges only at the crest of the swell.
       pad: {
         sound: 'sine', groove: 'hold', attack: 2.4, release: 3.6,
-        vib: 0.8, vibmod: 0.05, gain: 0.067, room: 0.78, pan: 0.62, octaveOffset: 0,
+        vib: 0.8, vibmod: 0.05, gain: 0.0848, room: 0.78, pan: 0.62, octaveOffset: 0,
       },
       color: {
         responses: [
@@ -79,15 +80,16 @@ export class AmbientComposer extends ComposerRandom implements MoodComposer {
           [[12, 4, 1], [40, 8, 2]],
           [[34, 10, 1]],
         ],
-        ...PRESET.fmBell,
-        attack: 0.05,
-        release: 2.5,
-        lpf: 3800,
-        gain: 0.06,
+        // Harold Budd's piano, felt on the hammers
+        sound: 'gm_piano',
+        attack: 0.02,
+        release: 3.5,
+        lpf: 1900,
+        gain: 0.511,
         room: 0.8,
         pan: 0.29,
         delay: 0.18,
-        octaveOffset: 1,
+        octaveOffset: 0,
       },
     };
   }
@@ -97,24 +99,23 @@ export class AmbientComposer extends ComposerRandom implements MoodComposer {
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
-    // Even though there's no 'lead' role active, the MoodComposer contract
-    // requires a motif. A degenerate one-note "motif" covers the case — it
-    // just never gets rendered because lead isn't in any ambient section.
-    return { pitches: [0], rhythm: [1], length: 1 };
+    // A contour for the few notes the detail voice leaves over the drone.
+    const pitches = this.pick([[2, 1, 0], [0, 2, 1], [1, 0, 2], [2, 0, 1]]);
+    return { pitches, rhythm: [1, 2, 1], length: 4 };
   }
 
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord']),                intensity: 0.25 };
+        return { bars: 8, activeRoles: new Set(['chord']), intensity: 0.25 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),        intensity: 0.40 };
+        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'color']), intensity: 0.40 };
       case 'peak':
         return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'color']), intensity: 0.55 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord']),                intensity: 0.30 };
+        return { bars: 12, activeRoles: new Set(['bass', 'pad', 'color']), intensity: 0.30 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'color']),        intensity: 0.50 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'color']), intensity: 0.50 };
     }
   }
 

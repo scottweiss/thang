@@ -15,8 +15,8 @@ function note(role: Role, start: number, duration: number, controls: Partial<Voi
 }
 
 describe('standard MIDI files', () => {
-  it('encodes real Strudel event tags, percussion, instrument programs, tempo and markers', async () => {
-    const engine = new Engine2('lofi', 123);
+  it.each([[4, 32], [123, 35]])('encodes real Strudel instrument programs, percussion, tempo and markers for take %i', async (seed, program) => {
+    const engine = new Engine2('lofi', seed);
     const score = [];
     for (const section of [0, 2]) {
       const pattern = await evalPattern(engine.renderAt(section, 0));
@@ -30,7 +30,7 @@ describe('standard MIDI files', () => {
     expect(conductor.filter(n => n.type === 'marker').map(n => [n.text, n.deltaTime]))
       .toEqual([['intro', 0], ['peak', 16 * PPQ]]);
     const bass = tracks.find(t => t[0].type === 'trackName' && t[0].text === 'Bass')!;
-    expect(bass).toContainEqual(expect.objectContaining({ type: 'programChange', programNumber: 32 }));
+    expect(bass).toContainEqual(expect.objectContaining({ type: 'programChange', programNumber: program }));
     const drums = tracks.find(t => t[0].type === 'trackName' && t[0].text === 'Drums')!;
     expect(drums).toContainEqual(expect.objectContaining({ type: 'noteOn', channel: 9, noteNumber: 36 }));
     for (const events of tracks) {

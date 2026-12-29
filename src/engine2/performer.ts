@@ -13,12 +13,14 @@
  *     last phrase swaps to the mood's fill pattern. Each section now lands.
  */
 
+import { developMotif } from './motif-development';
+import { FEATURED } from './levels';
 import type { Voice } from '@strudel/web';
-import type { NoteName, ScaleType, ChordQuality } from '../types';
+import type { Mood, NoteName, ScaleType, ChordQuality } from '../types';
 import { getScaleNotes, noteIndex, noteFromIndex } from '../theory/scales';
 import type {
   Phrase, Voicing, Instrument, Motif, PulseVoicing, PulsePattern,
-  SectionType, Role, Swing, TuneNote,
+  Section, SectionType, Role, Swing, TuneNote,
 } from './types';
 import { chordAt } from './harmony';
 import { stepPitch } from './hook';
@@ -27,7 +29,9 @@ import {
   smoothVoicing, nearestOctave, pitchFromName, nameFromPitch,
   type Pitch,
 } from './voice-leading';
-import { applyDynamics, phraseEnvelope } from './dynamics';
+import type { Registers } from './continuity';
+import { rhythmFor, bassBar, chordBar, type Rhythm } from './rhythm';
+import { applyDynamics, phraseEnvelope, transition } from './dynamics';
 import { accentBar, DEFAULT_ACCENT, stepWeight } from './accent';
 
 /** Shared effects orbits: one reverb/delay for all pitched voices, dry-ish drums. */
@@ -55,6 +59,7 @@ export function decorate(pattern: string, inst: Instrument, orbit: number, gainP
   if (inst.spread  !== undefined) parts.push(`.spread(${inst.spread})`);
   if (inst.detune  !== undefined) parts.push(`.detune(${inst.detune})`);
   if (inst.lpf     !== undefined) parts.push(`.lpf(${Math.round(inst.lpf)})`);
+  if (inst.lpq     !== undefined) parts.push(`.lpq(${inst.lpq})`);
   if (inst.lpenv   !== undefined) parts.push(`.lpenv(${inst.lpenv})`);
   if (inst.lpattack  !== undefined) parts.push(`.lpattack(${inst.lpattack})`);
   if (inst.lpdecay   !== undefined) parts.push(`.lpdecay(${inst.lpdecay})`);
@@ -63,7 +68,7 @@ export function decorate(pattern: string, inst: Instrument, orbit: number, gainP
   if (inst.vibmod  !== undefined) parts.push(`.vibmod(${inst.vibmod})`);
   if (inst.distort !== undefined) parts.push(`.distort(${inst.distort})`);
   if (inst.phaser  !== undefined) parts.push(`.phaser(${inst.phaser})`);
-  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`, `.roomsize(3)`);
+  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`, `.roomsize(${inst.roomSize ?? 3})`);
   if (inst.delay   !== undefined) parts.push(`.delay(${inst.delay.toFixed(3)})`, `.delaysync(0.1875)`, `.delayfeedback(0.38)`);
   parts.push(gainPattern !== undefined ? `.gain(${gainPattern})` : `.gain(${inst.gain.toFixed(3)})`);
   if (inst.pan     !== undefined) parts.push(`.pan(${inst.pan})`);
@@ -75,39 +80,38 @@ export function decorate(pattern: string, inst: Instrument, orbit: number, gainP
 /** The same patch as plain control values, for a note played by hand. It
  * must agree with `decorate`, which the performer tests compare. */
 export function voiceOf(inst: Instrument, midi: number, orbit = ORBIT_SPACE): Voice {
-  const { sound, fmIndex, fmH, fmEnv, fmDecay, lpf, phaser, room, delay } = inst;
+  const { sound, fmIndex, fmH, fmEnv, fmDecay, lpf, lpq, phaser, room, roomSize, delay } = inst;
   const { attack, decay, sustain, release, unison, spread, detune, lpenv, lpattack, lpdecay, lpsustain, vib, vibmod, distort, gain, pan } = inst;
   const controls = {
     attack, decay, sustain, release, fmi: fmIndex, fmh: fmH, fmenv: fmEnv, fmdecay: fmDecay, unison, spread, detune,
-    cutoff: lpf, lpenv, lpattack, lpdecay, lpsustain, vib, vibmod, distort, phaserrate: phaser, gain, pan,
-    room, ...(room !== undefined && { roomsize: 3 }),
+    cutoff: lpf, resonance: lpq, lpenv, lpattack, lpdecay, lpsustain, vib, vibmod, distort, phaserrate: phaser, gain, pan,
+    room, ...(room !== undefined && { roomsize: roomSize ?? 3 }),
     delay, ...(delay !== undefined && { delaysync: 0.1875, delayfeedback: 0.38 }),
   };
   const defined = Object.fromEntries(Object.entries(controls).filter(([, value]) => value !== undefined));
   return { ...defined, s: sound, note: midi, orbit, duration: 0 };
 }
 
-/**
- * Most voices stay byte-identical across phrases within a section so
- * Strudel's per-phrase re-eval doesn't audibly restart a steady groove.
- * Only the lead modulates with phraseEnv (because motif development
- * legitimately changes its string each phrase).
- */
+/** The band follows phraseIntensity. The lead gets a little extra lift. */
 const STABLE_PHRASE_ENV = 0.5;
 
-/** Render the bass: chord root per bar, whole-note feel */
+/** These lines carry the beat by themselves. The others need drums. */
+const KEEPS_TIME = new Set<Instrument['groove']>(['hold', 'oompah', 'waltz']);
+
+/** Follow the root line through the take’s bass figure. */
 function renderBass(
   phrase: Phrase,
   scaleNotes: NoteName[],
   inst: Instrument,
   orbit: number,
   intensity: number,
-  groove?: Instrument['groove'],
+  rhythm: Rhythm, anchor?: Pitch, nextDegree?: number,
 ): string {
   const dynInst = applyDynamics(inst, intensity, STABLE_PHRASE_ENV, 'bass');
   const baseOct = 4 + (inst.octaveOffset ?? 0);
   const low = pitchFromName('C', baseOct) - 7;
-  let previous = pitchFromName(scaleNotes[0], baseOct);
+  let previous = anchor ?? pitchFromName(scaleNotes[0], baseOct);
+  const groove = phrase.pulse || KEEPS_TIME.has(inst.groove) ? inst.groove : undefined;
   const notes: string[] = [];
   for (let bar = 0; bar < phrase.bars; bar++) {
     const { root, quality } = chordAt(phrase, scaleNotes, bar);
@@ -119,34 +123,22 @@ function renderBass(
     const note = nameFromPitch(pitch);
     const fifth = nameFromPitch(pitch + CHORD_INTERVALS[quality][2]);
     const octave = nameFromPitch(pitch + 12);
-    if (groove === 'hold') {
-      if (bar % phrase.barsPerChord === 0) notes.push(note);
-    } else if (groove === 'offbeat') {
-      notes.push(`[~ ${note} ~ ${note} ~ ${note} ~ ${bar % 2 ? fifth : note}]`);
-    } else if (groove === 'octaves') {
-      notes.push(`[${note} ${octave} ~ ${note} ${fifth} ${octave} ${note} ~]`);
-    } else if (groove === 'broken') {
-      notes.push(`[${note}@3 ~ ${fifth} ${note}@2 ~]`);
-    } else if (groove === 'walk') {
-      const next = chordAt(phrase, scaleNotes, (bar + 1) % phrase.bars);
-      const approachPc = noteIndex(scaleNotes[(next.degree + scaleNotes.length - 1) % scaleNotes.length]);
-      const approach = nameFromPitch(nearestOctave(approachPc, pitch, low, low + 18));
-      notes.push(bar % 2 ? `[${note}@2 ${fifth} ${approach}]` : `[${note}@3 ~ ${fifth}@2 ${note} ~]`);
-    } else if (groove === 'pickup' && bar % 2) {
-      notes.push(`[${note}@5 ~ ${fifth} ${note}]`);
-    } else {
-      notes.push(note);
+    let approach: string | undefined;
+    if (groove === 'walk') {
+      // A walking line aims for the next phrase, not back at bar one.
+      const degree = bar + 1 < phrase.bars ? chordAt(phrase, scaleNotes, bar + 1).degree : nextDegree ?? 0;
+      const approachPc = noteIndex(scaleNotes[(degree + scaleNotes.length - 1) % scaleNotes.length]);
+      approach = nameFromPitch(nearestOctave(approachPc, pitch, low, low + 18));
     }
+    notes.push(bassBar(rhythm, groove, bar, note, fifth, octave, approach));
   }
-  return decorate(`note("${notes.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
+  return decorate(`note("${notes.filter(Boolean).join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
 }
 
 /**
  * Render the chord comping: triad/tetrad per bar, with voice leading from
- * one bar to the next. The first bar uses a close-position voicing centred
- * in the chord-instrument's register window; subsequent bars choose the
- * inversion/octave of the next chord that minimises total semitone motion
- * from the previous voicing.
+ * one bar to the next. Start from the preceding phrase when the part
+ * plays through, or the middle of the register after a rest.
  */
 function renderChord(
   phrase: Phrase,
@@ -154,8 +146,8 @@ function renderChord(
   inst: Instrument,
   orbit: number,
   intensity: number,
-  _phraseEnv: number,
-  role: Role = 'chord',
+  role: 'chord' | 'pad',
+  rhythm: Rhythm, anchor?: Pitch[], swing = 0,
 ): string {
   const dynInst = applyDynamics(inst, intensity, STABLE_PHRASE_ENV, role);
   const baseOct = 4 + (inst.octaveOffset ?? 0);
@@ -164,7 +156,7 @@ function renderChord(
   const high: Pitch = low + 24;
 
   const chordStrs: string[] = [];
-  let prevVoicing: Pitch[] | null = null;
+  let prevVoicing = anchor ?? null;
   for (let bar = 0; bar < phrase.bars; bar++) {
     const { quality, root: rootNote } = chordAt(phrase, scaleNotes, bar);
     const rootPc = noteIndex(rootNote);
@@ -175,28 +167,9 @@ function renderChord(
     const noteNames = voicing.map(p =>
       `${noteFromIndex(((p % 12) + 12) % 12)}${clampOctave(Math.floor(p / 12) - 1)}`,
     );
-    const chord = `[${noteNames.join(',')}]`;
-    const [bottom, middle, top] = noteNames;
-    switch (inst.groove) {
-      case 'stabs':
-        chordStrs.push(`[~ ${chord} ~ ~ ~ ${chord} ${chord} ~]`);
-        break;
-      case 'roll':
-        chordStrs.push(bar % 2
-          ? `[${bottom} ${middle} ${top} ${middle} [${bottom},${top}]@2 ${middle}@2]`
-          : `[${bottom} ${middle} ${top}@2 ${bottom} ${top} ${middle}@2]`);
-        break;
-      case 'chop':
-        chordStrs.push(bar % 2 ? `[${chord}@2 ~ ${chord} ~ ~ ${chord} ~]` : `[${chord}@3 ~ ~ ${chord}@2 ~]`);
-        break;
-      case 'hold':
-        if (bar % phrase.barsPerChord === 0) chordStrs.push(chord);
-        break;
-      default:
-        chordStrs.push(chord);
-    }
+    chordStrs.push(chordBar(rhythm, inst.groove, bar, noteNames, swing));
   }
-  return decorate(`note("${chordStrs.join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
+  return decorate(`note("${chordStrs.filter(Boolean).join(' ')}").slow(${phrase.bars})`, dynInst, orbit);
 }
 
 /**
@@ -206,7 +179,7 @@ function renderChord(
  */
 function motifToBar(
   motif: Motif, root: NoteName, quality: ChordQuality, octave: number, previous: Pitch | null,
-  resolve: boolean,
+  resolve: boolean, offsetSteps = 0,
 ): { steps: string; last: Pitch | null } {
   const intervals = CHORD_INTERVALS[quality];
   const count = intervals.length;
@@ -220,7 +193,8 @@ function motifToBar(
   const start = nearestOctave(noteIndex(root), previous === null ? base : previous - offsets[0], low, high);
   const tokens: string[] = [];
   let last: Pitch | null = null;
-  let cursor = 0;
+  let cursor = offsetSteps;
+  if (cursor) tokens.push(weighted('~', cursor));
   for (const [i, offset] of offsets.entries()) {
     if (cursor >= 16) break;
     const steps = Math.min(16 - cursor, Math.max(1, Math.round(motif.rhythm[i] * 4)));
@@ -237,13 +211,14 @@ function motifToBar(
 
 function renderMelody(
   phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, intensity: number, phraseEnv: number,
-  role: 'lead' | 'arp', motif: Motif,
+  role: 'lead' | 'arp', motif: Motif, ctx: PerformerContext,
 ): string {
   const dyn = applyDynamics(inst, intensity, role === 'lead' ? phraseEnv : STABLE_PHRASE_ENV, role);
   const depth = inst.accent ?? DEFAULT_ACCENT[role] ?? 0;
   const notes: string[] = [];
   const gains: string[] = [];
   let anchor: Pitch | null = null;
+  let statements = 0;
   for (let bar = 0; bar < phrase.bars; bar++) {
     const resolve = role === 'lead' && bar === phrase.bars - 1 && phrase.cadence === 'closed';
     if (role === 'lead' && !phrase.motifSlots[bar] && !resolve) {
@@ -252,18 +227,30 @@ function renderMelody(
       continue;
     }
     const { root, quality } = chordAt(phrase, scaleNotes, bar);
-    let cell = resolve && !phrase.motifSlots[bar] ? { pitches: [0], rhythm: [2], length: 2 } : motif;
-    if (role === 'arp' && bar === phrase.bars - 1 && motif.pitches.length >= 4) {
-      const turn = ((phrase.detail ?? 0) >>> 8) % 4;
-      const pitches = [...motif.pitches];
-      // Let the arp breathe before a cadence, or turn back on itself on
-      // the last beat. Keep the original attack pattern in the first bars.
-      if (turn === 1) pitches.splice(-2, 2, pitches.at(-1)!, pitches.at(-2)!);
-      if (turn === 2 && phrase.cadence !== 'open') pitches.pop();
-      if (turn === 3) pitches[pitches.length - 1] = 0;
-      cell = { ...motif, pitches };
+    let cell = motif;
+    let offset = 0;
+    if (role === 'lead') {
+      // Count statements, not bars. Even a sparse line with a full bar of
+      // silence between calls should get an answer on its second entrance.
+      if (resolve && !phrase.motifSlots[bar]) {
+        cell = { pitches: [0], rhythm: [2], length: 2 };
+      } else if (statements++ % 2 && phrase.reply) {
+        cell = phrase.reply;
+        const room = Math.max(0, 16 - Math.ceil(cell.length * 4));
+        offset = Math.min(room, 2 * (((phrase.detail ?? 0) >>> 5) % 3));
+      }
+    } else {
+      const slow = ctx.sectionType === 'breakdown' || (ctx.sectionType === 'intro' && ctx.phraseIdx === 0)
+        || (ctx.sectionType === 'build' && ctx.phraseIdx === 0 && bar < 2);
+      if (slow) cell = developMotif(motif, 'augment');
+      // Shift the figure up one chord tone in the second half, then
+      // shorten the figure ahead of a cadence or an exit.
+      if (bar >= 2 && ctx.phraseIdx % 2) cell = developMotif(cell, 'sequence');
+      if (bar === phrase.bars - 1 && (phrase.cadence !== 'open' || ctx.next)) {
+        cell = developMotif(cell, 'fragment');
+      }
     }
-    const { steps, last } = motifToBar(cell, root, quality, 4 + (inst.octaveOffset ?? 0), anchor, resolve);
+    const { steps, last } = motifToBar(cell, root, quality, 4 + (inst.octaveOffset ?? 0), anchor, resolve, offset);
     notes.push(`[${steps}]`);
     gains.push(`[${accentBar(steps, dyn.gain, depth)}]`);
     anchor = last ?? anchor;
@@ -278,7 +265,9 @@ function weighted(note: string, steps: number): string {
 
 /** Each mood writes a few possible replies to the lead. The chosen phrase
  * determines the rhythm. A patch edit changes only the timbre. */
-function renderColor(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, intensity: number): string {
+function renderColor(
+  phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, intensity: number, featured: boolean,
+): string {
   const dyn = applyDynamics(inst, intensity, STABLE_PHRASE_ENV, 'color');
   const low = pitchFromName('C', 4 + (inst.octaveOffset ?? 0)) - 3;
   const replies = inst.responses ?? [[[24, 4, 1], [56, 4, 1]]];
@@ -291,10 +280,13 @@ function renderColor(phrase: Phrase, scaleNotes: NoteName[], inst: Instrument, i
     const intervals = CHORD_INTERVALS[quality];
     const steps: string[] = [];
     let cursor = bar * 16;
-    for (const [onset, length, tone] of reply) {
+    for (const [i, [onset, length, tone]] of reply.entries()) {
       if (Math.floor(onset / 16) !== bar) continue;
       if (cursor < onset) steps.push(weighted('~', onset - cursor));
-      const pc = (noteIndex(root) + intervals[tone % intervals.length]) % 12;
+      // When the lead rests, trace its contour with the detail voice's
+      // own spacing. An inverted motif can have negative tone indices.
+      const index = featured ? phrase.motif.pitches[i % phrase.motif.pitches.length] : tone;
+      const pc = (noteIndex(root) + intervals[(index % intervals.length + intervals.length) % intervals.length]) % 12;
       previous = nearestOctave(pc, previous, low, low + 18);
       steps.push(weighted(nameFromPitch(previous), length));
       cursor = onset + length;
@@ -332,7 +324,7 @@ function renderTune(
   const scaleNotes = getScaleNotes(key.root, key.scaleType);
   const base = applyDynamics(inst, intensity, role === 'lead' ? phraseEnv : STABLE_PHRASE_ENV, role);
   // Detail voices are mixed as ornaments. Bring one forward for a whole tune.
-  const dyn = role === 'color' && featured ? { ...base, gain: Math.min(0.2, base.gain * 1.7) } : base;
+  const dyn = role === 'color' && featured ? { ...base, gain: base.gain * FEATURED } : base;
   const depth = inst.accent ?? DEFAULT_ACCENT.lead ?? 0;
   const octave = 4 + (inst.octaveOffset ?? 0);
   const notes: string[] = [];
@@ -383,7 +375,7 @@ function decorateDrum(
   if (inst.decay   !== undefined) parts.push(`.decay(${inst.decay})`);
   if (inst.release !== undefined) parts.push(`.release(${inst.release})`);
   if (inst.lpf     !== undefined) parts.push(`.lpf(${Math.round(inst.lpf)})`);
-  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`, `.roomsize(3)`);
+  if (inst.room    !== undefined) parts.push(`.room(${inst.room.toFixed(3)})`, `.roomsize(${inst.roomSize ?? 3})`);
   if (inst.bank    !== undefined) parts.push(`.bank("${inst.bank}")`);
   if (inst.duck    !== undefined) parts.push(`.duckorbit(${ORBIT_SPACE})`, `.duckattack(0.12)`, `.duckdepth(${inst.duck})`);
   if (inst.nudge   !== undefined) parts.push(`.nudge(${inst.nudge})`);
@@ -403,9 +395,9 @@ function renderPulse(
   phrase: Phrase,
   pulse: PulsePattern,
   voicing: PulseVoicing,
-  isLastPhraseInSection: boolean,
-  intensity: number,
+  ctx: PerformerContext,
 ): { code: string } {
+  const { isLastPhraseInSection, sectionIntensity: intensity } = ctx;
   const layers: string[] = [];
   const bars = phrase.bars;
   const voiceNames: (keyof PulseVoicing)[] = ['kick', 'snare', 'hat', 'perc'];
@@ -416,9 +408,12 @@ function renderPulse(
     const inst = voicing[v];
     if (!inst || (!baseline && !(isLastPhraseInSection && fillStr))) continue;
 
-    // Drums use a fixed phrase envelope (0.5 = neutral) so within-section
-    // phrase changes don't churn the drum string. Only the section's
-    // intensity drives drum loudness/brightness.
+    // A half-time breakdown can keep the hats while dropping the kick.
+    // Ease just the voices that change, including any doubled hits.
+    const roll = ctx.sectionType === 'breakdown' && v === 'snare' && !pulse.baseline.hat;
+    const entering = roll || (!!ctx.previous && !ctx.previous.phrases.at(-1)?.pulse?.baseline[v]);
+    const leaving = !!ctx.next && !ctx.next.phrases[0].pulse?.baseline[v];
+    const addDrum = (pattern: string) => layers.push(transition(pattern, 'pulse', entering, leaving));
     const dynInst = applyDynamics(inst, intensity, 0.5, 'pulse');
 
     const barStrs: string[] = [];
@@ -426,15 +421,16 @@ function renderPulse(
       const isFinalBar = bar === bars - 1;
       const useFill = isLastPhraseInSection && isFinalBar && pulse.fill !== undefined;
       const step = useFill ? (fillStr ?? baseline) : bar === 2 ? (pulse.answer?.[v] ?? baseline) : baseline;
-      barStrs.push(step ?? '~');
+      // A crash announces the first bar of Peak once.
+      barStrs.push(inst.sound === 'cr' && bar > 0 && !useFill ? '~' : step ?? '~');
     }
 
     const depth = inst.accent ?? (v === 'hat' ? 0.90 : v === 'kick' ? 0.22 : 0.55);
-    layers.push(decorateDrum(barStrs, dynInst, ORBIT_DRUMS, depth));
+    addDrum(decorateDrum(barStrs, dynInst, ORBIT_DRUMS, depth));
     if (inst.layer) {
       const layer = inst.layer;
       const doubled = barStrs.map(bar => bar.split(' ').map(hit => hit === inst.sound ? layer.sound : '~').join(' '));
-      layers.push(decorateDrum(doubled, { ...dynInst, ...layer, duck: undefined }, ORBIT_DRUMS, depth));
+      addDrum(decorateDrum(doubled, { ...dynInst, ...layer, duck: undefined }, ORBIT_DRUMS, depth));
     }
   }
 
@@ -447,6 +443,13 @@ function renderPulse(
 
 /** Performer-level context — what the engine tells the performer. */
 export interface PerformerContext {
+  takeSeed?: number;
+  mood?: Mood;
+  registers?: Registers;
+  nextDegree?: number;
+  /** Present only on a section boundary. */
+  previous?: Section;
+  next?: Section;
   sectionType: SectionType;
   sectionIntensity: number;
   phraseIdx: number;
@@ -475,14 +478,20 @@ export function renderPhrase(
   const phraseEnv = phraseEnvelope(ctx.phraseIdx, ctx.phrasesInSection, ctx.sectionType);
   const intensity = ctx.sectionIntensity;
   const layers: string[] = [];
+  const rhythm = rhythmFor(ctx.takeSeed ?? 0, phrase, ctx);
   const add = (role: Role, pattern: string) => {
-    if (pattern) layers.push(`${pattern}.tag('${role}')`);
+    if (!pattern) return;
+    const entering = !!ctx.previous && !ctx.previous.shape.activeRoles.has(role);
+    const leaving = !!ctx.next && !ctx.next.shape.activeRoles.has(role);
+    layers.push(`${transition(pattern, role, entering, leaving)}.tag('${role}')`);
   };
-  if (voicing.bass) add('bass', renderBass(phrase, scaleNotes, voicing.bass, ORBIT_SPACE, intensity,
-    phrase.pulse || voicing.bass.groove === 'hold' ? voicing.bass.groove : undefined));
-  if (voicing.pad) add('pad', renderChord(phrase, scaleNotes, voicing.pad, ORBIT_SPACE, intensity, phraseEnv, 'pad'));
-  if (voicing.chord) add('chord', renderChord(phrase, scaleNotes, voicing.chord, ORBIT_SPACE, intensity, phraseEnv));
-  if (voicing.arp) add('arp', renderMelody(phrase, scaleNotes, voicing.arp, intensity, phraseEnv, 'arp', ctx.arpMotif ?? DEFAULT_ARP));
+  if (voicing.bass) add('bass', renderBass(phrase, scaleNotes, voicing.bass, ORBIT_SPACE, intensity, rhythm, ctx.registers?.bass, ctx.nextDegree));
+  for (const role of ['pad', 'chord'] as const) {
+    const part = voicing[role];
+    if (part) add(role, renderChord(phrase, scaleNotes, part, ORBIT_SPACE, intensity, role,
+      rhythm, ctx.registers?.[role], ctx.swing?.amount));
+  }
+  if (voicing.arp) add('arp', renderMelody(phrase, scaleNotes, voicing.arp, intensity, phraseEnv, 'arp', ctx.arpMotif ?? DEFAULT_ARP, ctx));
   if (phrase.tune) {
     const { lead, answer } = phrase.tune;
     const key = { root: keyRoot, scaleType };
@@ -490,11 +499,12 @@ export function renderPhrase(
     if (voicing.color) add('color', renderTune(phrase, voicing.lead ? answer : [...lead, ...answer],
       key, voicing.color, intensity, phraseEnv, 'color', !voicing.lead));
   } else {
-    if (voicing.lead) add('lead', renderMelody(phrase, scaleNotes, voicing.lead, intensity, phraseEnv, 'lead', phrase.motif));
-    if (voicing.color) add('color', renderColor(phrase, scaleNotes, voicing.color, intensity));
+    if (voicing.lead) add('lead', renderMelody(phrase, scaleNotes, voicing.lead, intensity, phraseEnv, 'lead', phrase.motif, ctx));
+    if (voicing.color) add('color', renderColor(phrase, scaleNotes, voicing.color, intensity, !voicing.lead));
   }
   if (voicing.pulse && phrase.pulse) {
-    add('pulse', renderPulse(phrase, phrase.pulse, voicing.pulse, ctx.isLastPhraseInSection, intensity).code);
+    const { code } = renderPulse(phrase, phrase.pulse, voicing.pulse, ctx);
+    if (code) layers.push(`${code}.tag('pulse')`);
   }
   if (layers.length === 0) return 'silence';
   const body = layers.length === 1 ? layers[0] : `stack(\n${layers.join(',\n')}\n)`;

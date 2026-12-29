@@ -1,3 +1,4 @@
+import { PART_LEVEL } from '../engine2/levels';
 import gm from '@strudel/soundfonts/gm.mjs';
 import type { Hap } from '@strudel/web';
 import { gainFor, ROLES, type Mix } from '../engine2/mix';
@@ -81,6 +82,13 @@ export function encodeMidi(
     { tick: 0, data: [0xff, 0x51, 3, ...bytes(Math.round(60000000 / bpm), 3)] },
     { tick: 0, data: [0xff, 0x58, 4, 4, 2, 24, 8] },
   ];
+  // A gain also makes up for a quiet sample, which a DAW does not have. Take
+  // the accents from it, relative to the part, and the balance from the ladder.
+  const loudest = new Map<Role, number>();
+  for (const hap of phrases.flatMap(p => p.events)) {
+    const role = roleOf(hap);
+    loudest.set(role, Math.max(loudest.get(role) ?? 0, hap.value.gain ?? 0.3));
+  }
   const tracks = new Map<Role, Part>();
   for (const { offset, section, events } of phrases) {
     if (section) conductor.push(textEvent(6, section, offset * PPQ * 4));
@@ -108,7 +116,9 @@ export function encodeMidi(
           { tick: 0, data: [0xb0 + channel, 10, pan] },
         ] });
       }
-      const velocity = Math.max(1, Math.min(127, Math.round(Math.sqrt((v.gain ?? 0.3) * level) * 152)));
+      const accent = (v.gain ?? 0.3) / loudest.get(role)!;
+      const balance = 10 ** ((PART_LEVEL[role] - PART_LEVEL.lead) / 20);
+      const velocity = Math.max(1, Math.min(127, Math.round(Math.sqrt(accent * balance * level) * 108)));
       tracks.get(role)!.notes.push({ pitch: Math.round(pitch), velocity, tick, off });
     }
   }

@@ -1,16 +1,15 @@
 /**
- * PlantasiaComposer — the Plantasia identity in one file.
+ * PlantasiaComposer — a Moog in a greenhouse.
  *
- * Inspired by Mort Garson's *Mother Earth's Plantasia* (1976 Moog).
- * Warm, childlike, diatonic, singable. Plain major keys, I-V-vi-IV style
- * progressions, two-or-three-note stepwise motifs, no drums, warm-pad
- * harmony with celesta sprinkles.
+ * Inspired by Mort Garson's *Mother Earth's Plantasia* (1976). Everything is a
+ * small analog voice with a quick filter. A tuba-like bass and offbeat chords
+ * bounce along without drums or pads. Plain major keys, I-V-vi-IV progressions,
+ * two-or-three-note tunes with vibrato, wooden marimba replies, a dry room.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, Instrument } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
-import { PRESET } from './voices';
 import { ComposerRandom } from './random';
 
 /** Bright, warm keys typical of Plantasia-era Moog records */
@@ -30,6 +29,7 @@ const PLANTASIA_PROGRESSIONS: readonly Progression[] = [
 
 export class PlantasiaComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'plantasia';
+  readonly roomSize = 1.5;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     return { root: this.pick(PLANTASIA_ROOTS), scaleType: 'major' };
@@ -43,25 +43,30 @@ export class PlantasiaComposer extends ComposerRandom implements MoodComposer {
   pickVoicing(): Voicing {
     return {
       bass: {
-        sound: 'sine',
-        attack: 0.08,
-        decay: 0.4,
-        sustain: 0.7,
-        release: 1.2,
-        lpf: 600,
-        gain: 0.28,
+        groove: 'oompah',
+        sound: 'triangle', lpenv: 2.4, lpattack: 0.004, lpdecay: 0.2, lpsustain: 0.2,
+        attack: 0.008,
+        decay: 0.3,
+        sustain: 0.4,
+        release: 0.12,
+        lpf: 420,
+        gain: 0.8,
         pan: 0.5,
-        octaveOffset: -2,      // bass sits at octave 2 (relative to base octave 4)
+        octaveOffset: -2,
       },
       chord: {
-        ...PRESET.warmPad,
-        attack: 0.35,
-        release: 1.8,
-        lpf: 2200,
-        gain: 0.16,
-        room: 0.35,
-        pan: 0.5,
-        octaveOffset: -1,      // chords at octave 3
+        // Short organ-like stabs between the bass notes
+        groove: 'oompah',
+        sound: 'square', lpenv: 1.8, lpattack: 0.004, lpdecay: 0.14, lpsustain: 0.2,
+        attack: 0.008,
+        decay: 0.18,
+        sustain: 0.3,
+        release: 0.1,
+        lpf: 1100,
+        gain: 0.265,
+        room: 0.2,
+        pan: 0.42,
+        octaveOffset: -1,
       },
       lead: {
         // Moog-era voice lead — rounder and more vocal than saw, fits the Plantasia nostalgia
@@ -71,7 +76,7 @@ export class PlantasiaComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.55,
         release: 0.35,
         lpf: 2800,
-        gain: 0.22,
+        gain: 0.547,
         room: 0.25,
         pan: 0.62,
         octaveOffset: 0,       // lead at octave 4
@@ -87,7 +92,7 @@ export class PlantasiaComposer extends ComposerRandom implements MoodComposer {
         attack: 0.005,
         release: 0.9,
         lpf: 3200,
-        gain: 0.09,
+        gain: 0.83,
         room: 0.45,
         pan: 0.45,
         octaveOffset: 1,       // marimba pings an octave above (octave 5)
@@ -100,7 +105,7 @@ export class PlantasiaComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.5,
         release: 0.3,
         lpf: 1450,
-        gain: 0.071,
+        gain: 0.187,
         room: 0.35,
         pan: 0.32,
         octaveOffset: 1,        // arp sparkles an octave above the lead
@@ -147,15 +152,15 @@ export class PlantasiaComposer extends ComposerRandom implements MoodComposer {
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                          intensity: 0.35 };
+        return { bars: 8, activeRoles: new Set(['bass', 'arp']), intensity: 0.40 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'arp', 'color']),                   intensity: 0.55 };
+        return { bars: 8, activeRoles: new Set(['bass', 'chord', 'arp', 'color']), intensity: 0.55 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color']),           intensity: 0.75 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color']), intensity: 0.75 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'color']),                                   intensity: 0.30 };
+        return { bars: 8, activeRoles: new Set(['arp', 'color']), intensity: 0.35 };
       case 'groove':
-        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color']),           intensity: 0.60 };
+        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'lead', 'color']), intensity: 0.60 };
     }
   }
 

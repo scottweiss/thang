@@ -1,16 +1,11 @@
 /**
- * XtalComposer — Aphex Twin *xtal* / *Selected Ambient Works 85-92* —
- * crystalline synth pads, mixolydian/lydian color, subtle acid undertone,
- * gentle breakbeat drums.
- *
- * 100-118 BPM. Modal (mixolydian/lydian-forward). Climbing arpeggio motifs,
- * shimmering poly pad, glass color.
+ * Dream Dub — slow-moving modal chords and displaced echoes over a soft
+ * shuffled break. The empty space after each call belongs to the delay.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
 import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
-import { PRESET } from './voices';
 import { ComposerRandom } from './random';
 
 const XTAL_ROOTS: readonly NoteName[] = ['E', 'A', 'D', 'F#', 'G', 'C', 'Bb'];
@@ -33,6 +28,7 @@ const XTAL_PROGRESSIONS: readonly Progression[] = [
 
 export class XtalComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'xtal';
+  readonly roomSize = 6;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     const root = this.pick(XTAL_ROOTS);
@@ -61,31 +57,33 @@ export class XtalComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.35,
         release: 0.4,
         lpf: 1100,
-        gain: 0.28,
+        gain: 0.513,
         pan: 0.5,
         octaveOffset: -2,
       },
       chord: {
-        ...PRESET.superPad,
-        attack: 0.3,
-        release: 1.8,
-        lpf: 2800,
-        gain: 0.18,
+        // Phasing FM glass, struck once per chord and left to bloom
+        groove: 'hold',
+        sound: 'sine', fmIndex: 1.6, fmH: 2, fmDecay: 1.4, fmEnv: 'exp', phaser: 0.35,
+        attack: 0.12,
+        release: 2.4,
+        lpf: 3000,
+        gain: 0.111,
         room: 0.50,
         pan: 0.5,
         octaveOffset: -1,
       },
       lead: {
-        // A soft upper octave keeps the modal changes clear above the break.
-        sound: 'triangle', fmIndex: 1.35, fmH: 2, fmDecay: 0.35, vib: 4.8, vibmod: 0.08,
+        // Hollow and muffled, like the tape was dubbed twice
+        sound: 'square', lpenv: 0.8, lpattack: 0.05, lpdecay: 0.4, lpsustain: 0.5, vib: 4.8, vibmod: 0.1,
         attack: 0.08,
         decay: 0.2,
         sustain: 0.65,
         release: 0.5,
-        lpf: 3400,
-        gain: 0.19,
+        lpf: 1300,
+        gain: 0.298,
         room: 0.45,
-        delay: 0.30,
+        delay: 0.46,
         pan: 0.65,
         octaveOffset: 0,
       },
@@ -99,14 +97,14 @@ export class XtalComposer extends ComposerRandom implements MoodComposer {
         attack: 0.005,
         release: 1.4,
         lpf: 4200,
-        gain: 0.09,
+        gain: 1.72,
         room: 0.60,
         pan: 0.45,
         octaveOffset: 1,
       },
       pad: {
         sound: 'gm_voice_oohs', attack: 0.7, release: 1.7,
-        lpf: 2350, gain: 0.115, room: 0.6, pan: 0.32, octaveOffset: -1,
+        lpf: 2350, gain: 0.069, room: 0.6, pan: 0.32, octaveOffset: -1,
       },
       pulse: {
         kick: {
@@ -114,8 +112,8 @@ export class XtalComposer extends ComposerRandom implements MoodComposer {
           bank: 'RolandTR707',
           attack: 0.001,
           release: 0.22,
-          lpf: 2400,
-          gain: 0.55,
+          lpf: 1300,
+          gain: 0.363,
           pan: 0.5,
         },
         snare: {
@@ -123,17 +121,19 @@ export class XtalComposer extends ComposerRandom implements MoodComposer {
           bank: 'RolandTR707',
           attack: 0.002,
           release: 0.15,
-          lpf: 3200,
-          gain: 0.28,
+          lpf: 2100,
+          gain: 0.185,
           pan: 0.5,
-          room: 0.3,
+          room: 0.5,
         },
         hat: {
           sound: 'hh',
           bank: 'RolandTR707',
+          lpf: 4800,
+          room: 0.35,
           attack: 0.001,
           release: 0.05,
-          gain: 0.22,
+          gain: 0.146,
           pan: 0.55,
         },
       },
@@ -145,43 +145,33 @@ export class XtalComposer extends ComposerRandom implements MoodComposer {
   }
 
   buildMotif(_scaleType: ScaleType): Motif {
-    // Climbing arpeggios with occasional 5th-root-5th bounce. Even eighths
-    // give xtal its shimmery cascade feel.
-    // Chord-tone indices: 0=root, 1=3rd, 2=5th, 3=7th, 4=root+oct.
-    const cellPool = [
-      [0, 2, 4, 2],     // 1-5-1oct-5 bounce
-      [0, 1, 2, 4],     // 1-3-5-root+oct ascending
-      [2, 4, 2, 0],     // 5-root+oct-5-1 descending
-      [0, 2, 1, 4],     // 1-5-3-root+oct zigzag
-      [0, 1, 2, 3],     // 1-3-5-7 arp
-      [4, 2, 1, 0],     // root+oct-5-3-1 cascade
-    ];
-    const pitches = this.pick(cellPool);
-    // Even eighths
-    const rhythm = pitches.map(() => 0.5);
-    return { pitches: [...pitches], rhythm, length: pitches.length * 0.5 };
+    const { pitches, rhythm } = this.pick([
+      { pitches: [2, 1], rhythm: [1.5, 0.75] },
+      { pitches: [3, 2, 0], rhythm: [0.75, 0.25, 1.75] },
+      { pitches: [1, 3, 2], rhythm: [0.5, 1.5, 0.5] },
+      { pitches: [2, 4, 1], rhythm: [1.25, 0.5, 0.75] },
+      { pitches: [1, 2], rhythm: [0.75, 1.75] },
+    ]);
+    return { pitches, rhythm, length: rhythm.reduce((a, b) => a + b, 0) };
   }
 
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.35 };
+        return { bars: 8, activeRoles: new Set(['pad', 'color']), intensity: 0.40 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'pulse']),            intensity: 0.55 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'pulse']), intensity: 0.55 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse', 'pad']),    intensity: 0.80 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse', 'pad']), intensity: 0.80 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.40 };
+        return { bars: 8, activeRoles: new Set(['chord', 'pad', 'lead']), intensity: 0.40 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.70 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']), intensity: 0.70 };
     }
   }
 
   motifSlots(bars: number): boolean[] {
-    // xtal arps feel continuous — lead on almost every bar once it arrives
-    if (bars === 4) return [true, true, false, true];
-    if (bars === 8) return [true, true, true, false, true, true, false, true];
-    return Array.from({ length: bars }, () => true);
+    return Array.from({ length: bars }, (_, i) => i % 4 === 0 || i % 4 === 3);
   }
 
   cadenceFor(sectionType: SectionType, phraseIdx: number, totalPhrases: number): CadenceType {
@@ -195,9 +185,9 @@ export class XtalComposer extends ComposerRandom implements MoodComposer {
     if (sectionType === 'intro' || sectionType === 'breakdown') return null;
     return {
       baseline: {
-        kick:  'bd ~ ~ ~ bd ~ ~ ~',
-        snare: '~ ~ sd ~ ~ ~ sd ~',
-        hat:   'hh hh hh hh hh hh hh hh',
+        kick:  'bd ~ ~ ~ ~ ~ ~ bd ~ ~ bd ~ ~ ~ ~ ~',
+        snare: '~ ~ ~ ~ sd ~ ~ ~ ~ sd ~ ~ sd ~ ~ ~',
+        hat:   '~ ~ hh ~ hh ~ ~ hh ~ ~ hh ~ hh ~ hh ~',
       },
       // Gentle breakbeat fill — extra snare drag, no break in shimmer
       answer: this.pick([

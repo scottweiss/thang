@@ -92,7 +92,8 @@ test('full WAV and MIDI exports leave the live player free to start the next pas
 
   const wav = await render('wav');
   const rate = 44100;
-  const frames = Math.round(56 * 240 / 134 * rate);
+  const bars = new Engine2('trance', 4137).getPiece().sections.reduce((sum, section) => sum + section.shape.bars, 0);
+  const frames = Math.round(bars * 240 / 134 * rate);
   expect(wav.length).toBe(44 + (frames + 4 * rate) * 4);
   expect(wav.readUInt32LE(wav.length - 4)).toBe(0);
   let peak = 0;
@@ -122,7 +123,7 @@ test('full WAV and MIDI exports leave the live player free to start the next pas
       if (event.type === 'noteOff') expect(held.delete(event.noteNumber)).toBe(true);
     }
     expect(held.size).toBe(0);
-    expect(track.reduce((sum, event) => sum + event.deltaTime, 0)).toBe(56 * 4 * midi.header.ticksPerBeat!);
+    expect(track.reduce((sum, event) => sum + event.deltaTime, 0)).toBe(bars * 4 * midi.header.ticksPerBeat!);
   }
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => window.thang.runtime.snapshot().generation)).toBeGreaterThan(0);

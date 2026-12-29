@@ -5,9 +5,12 @@ import type { Piece, Arrangement, Phrase, SectionType } from './types';
 import { composePass, composePiece, composeVariation } from './composition';
 export { ENGINE2_MOODS, SECTION_ORDER, hasEngine2 } from './composition';
 import { patchVoicing, type Patches } from './patches';
+import { rerollSeed } from './reroll';
 import { freshSeed, variationSeed } from './random';
 import { getScaleNotes } from '../theory/scales';
 import { chordAt, phraseChords } from './harmony';
+import { registersBefore } from './continuity';
+import { phraseIntensity } from './dynamics';
 import { renderPhrase } from './performer';
 import { buildScheduleCode, quantizeCycle, scoreOf } from './schedule';
 import type { Hook } from './hook';
@@ -134,6 +137,12 @@ export class Engine2 {
     const section = arrangement.sections[sectionIdx];
     const phrase = section.phrases[phraseIdx];
     const fullVoicing = this.piece.voicing;
+    const previous = section.type === 'build' && arrangement.priorGroove
+      ? arrangement.priorGroove : arrangement.sections[sectionIdx - 1];
+    const next = arrangement.sections[sectionIdx + 1] ?? arrangement.sections[1];
+    const count = section.phrases.length;
+    const score = arrangement.originalSections ?? arrangement.sections;
+    const following = score[sectionIdx].phrases[phraseIdx + 1] ?? score[sectionIdx + 1]?.phrases[0];
     const activeVoicing = Object.fromEntries(
       Array.from(section.shape.activeRoles, role => [role, fullVoicing[role]]),
     );
@@ -144,10 +153,16 @@ export class Engine2 {
       activeVoicing,
       {
         sectionType: section.type,
-        sectionIntensity: section.shape.intensity,
+        sectionIntensity: phraseIntensity(section.type, section.shape, phraseIdx, count, previous?.shape, next?.shape),
+        mood: this.piece.moodName,
+        takeSeed: this.seed,
+        nextDegree: following?.chordDegrees[0],
+        registers: registersBefore(arrangement, sectionIdx, phraseIdx, this.piece.key, fullVoicing),
+        previous: phraseIdx === 0 ? previous : undefined,
+        next: phraseIdx === count - 1 ? next : undefined,
         phraseIdx,
-        phrasesInSection: section.phrases.length,
-        isLastPhraseInSection: phraseIdx === section.phrases.length - 1,
+        phrasesInSection: count,
+        isLastPhraseInSection: phraseIdx === count - 1,
         arpMotif: arrangement.arpMotif,
         swing: this.piece.swing,
       },
@@ -201,17 +216,19 @@ export class Engine2 {
    * Prepare only one pass ahead, using the very same notes for the scheduler
    * lookahead and for the actual handover at the end of the groove. */
   private composeGeneration(index: number): Arrangement {
-    return composePass(this.piece, variationSeed(this.seed, index));
+    return composePass(this.piece, this.seed, index);
   }
 
   private capture(): Pass {
-    const { sections, arpMotif } = this.piece;
-    return { sections, arpMotif, edits: this.edits };
+    const { sections, arpMotif, originalSections, priorGroove } = this.piece;
+    return { sections, arpMotif, originalSections, priorGroove, edits: this.edits };
   }
 
   private install(pass: Pass): void {
     this.piece.sections = pass.sections;
     this.piece.arpMotif = pass.arpMotif;
+    this.piece.originalSections = pass.originalSections;
+    this.piece.priorGroove = pass.priorGroove;
     this.edits = pass.edits ?? {};
     this.cachedPattern = null;
   }
@@ -339,6 +356,7 @@ export class Engine2 {
   }
 
   private insert(section: number, index: number, phrase: Phrase, seed: number): void {
+    this.piece.originalSections ??= this.piece.sections;
     const sections = this.piece.sections.slice();
     const phrases = sections[section].phrases.slice();
     phrases[index] = phrase;
@@ -423,7 +441,7 @@ export class Engine2 {
     this.cachedPattern = null;
   }
 
-  resetPiece(seed = freshSeed()): void {
+  resetPiece(seed = rerollSeed(this.seed)): void {
     this.generation = 0;
     this.previous = undefined;
     this.upcoming = undefined;

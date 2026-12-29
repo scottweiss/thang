@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import { parseMidi } from 'midi-file';
 import type { TuneNote } from '../src/engine2/types';
 import { hum } from '../src/listen/hum';
+import { Engine2 } from '../src/engine2/engine';
+
+/** Phrases in each section of the opening mood. */
+const form = new Engine2('lofi').getPiece().sections.map(section => section.phrases.length);
 
 /** Two bars of a well-known tune in G, sung a quarter tone sharp by a voice
  * with vibrato and unsteady timing, as a file for Chromium's microphone. */
@@ -74,7 +78,7 @@ test('a hum becomes the hook in its own key, and the band enters with it at Peak
   await expect(page.locator('#playBtn')).toHaveAccessibleName(/Pause/);
   expect(await state(page)).toMatchObject({ sectionType: 'peak', phraseIndex: 0, key: { root: 'G' } });
   await expect(page.locator('#keyDisplay')).toContainText('G');
-  await expect(page.locator('.move')).toHaveCount(14);
+  await expect(page.locator('.move')).toHaveCount(form.reduce((sum, phrases) => sum + phrases));
   await expect(page.locator('.move[aria-pressed=true]')).toContainText('Your tune');
   // The microphone closes with the take.
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -231,7 +235,7 @@ test('the hook follows the listener to other bands, new takes, reloads and the l
   await expect(page.locator('.saved-hook')).toBeVisible();
   await page.locator('.open-take').click();
   expect(await hook(page)).toEqual(mine);
-  await page.locator('.move').nth(5).click();
+  await page.locator('.move').nth(form[0] + form[1] + 1).click();
   expect(await state(page)).toMatchObject({ sectionIndex: 2, phraseIndex: 1 });
 });
 

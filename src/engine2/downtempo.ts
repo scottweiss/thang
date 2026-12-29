@@ -1,9 +1,10 @@
 /**
- * DowntempoComposer — trip-hop adjacent. Slow, smoky, halftime drums, warm
- * pads, deep sub bass. Bonobo / Massive Attack / Emancipator territory.
+ * DowntempoComposer — trip-hop with dub in its blood. Massive Attack,
+ * Portishead, Bonobo.
  *
- * 70-90 BPM. Minor-leaning. Two-bar chord holds. Sparse lead gestures,
- * halftime kick-on-1/snare-on-3 pocket.
+ * A deep bass line with holes in it, heavy halftime 808 drums with swung
+ * sixteenths, organ skanks thrown into a long delay, kalimba, and a muted
+ * trumpet late in the bar. No pad fills the gaps. 70-90 BPM, mostly minor.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
@@ -31,6 +32,7 @@ const DOWNTEMPO_PROGRESSIONS: readonly Progression[] = [
 
 export class DowntempoComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'downtempo';
+  readonly roomSize = 4;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     const root = this.pick(DOWNTEMPO_ROOTS);
@@ -39,7 +41,7 @@ export class DowntempoComposer extends ComposerRandom implements MoodComposer {
   }
 
   swing(): Swing | null {
-    return { amount: 0.1, slicesPerBar: 4 };
+    return { amount: 0.2, slicesPerBar: 8 };
   }
 
   pickTempo(): number {
@@ -49,25 +51,29 @@ export class DowntempoComposer extends ComposerRandom implements MoodComposer {
   pickVoicing(): Voicing {
     return {
       bass: {
-        groove: 'pickup',
+        groove: 'dub',
         ...PRESET.subBass,
         attack: 0.01,
         decay: 0.6,
         sustain: 0.4,
         release: 0.6,
         lpf: 700,
-        gain: 0.30,
+        gain: 0.432,
         pan: 0.5,
         octaveOffset: -2,
       },
       chord: {
-        ...PRESET.warmPad,
-        attack: 0.6,
-        release: 2.5,
-        lpf: 2000,
-        gain: 0.18,
-        room: 0.45,
-        pan: 0.5,
+        groove: 'skank',
+        sound: 'gm_drawbar_organ',
+        attack: 0.008,
+        decay: 0.2,
+        sustain: 0.4,
+        release: 0.14,
+        lpf: 1700,
+        gain: 0.508,
+        room: 0.3,
+        delay: 0.42,
+        pan: 0.4,
         octaveOffset: -1,
       },
       lead: {
@@ -77,7 +83,7 @@ export class DowntempoComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.4,
         release: 0.8,
         lpf: 2400,
-        gain: 0.19,
+        gain: 0.704,
         room: 0.5,
         delay: 0.20,
         pan: 0.64,
@@ -89,12 +95,12 @@ export class DowntempoComposer extends ComposerRandom implements MoodComposer {
           [[12, 4, 2], [38, 6, 1], [60, 4, 0]],
           [[20, 4, 1], [26, 4, 2], [54, 6, 0]],
         ],
-        // Metallic pad — trip-hop edge; frees pad_halo for ambient's spacious identity
-        ...PRESET.fmBell,
-        attack: 0.08,
-        release: 2.8,
-        lpf: 2600,
-        gain: 0.105,
+        sound: 'gm_kalimba',
+        attack: 0.005,
+        release: 1.4,
+        delay: 0.3,
+        lpf: 3000,
+        gain: 1.17,
         room: 0.55,
         pan: 0.31,
         octaveOffset: 1,
@@ -106,18 +112,18 @@ export class DowntempoComposer extends ComposerRandom implements MoodComposer {
           attack: 0.001,
           release: 0.30,
           lpf: 1600,
-          gain: 0.69,
+          gain: 2.86,
           pan: 0.5,
         },
         snare: {
           sound: 'sd',
-          layer: { sound: 'cp', gain: 0.10, nudge: 0.022 },
+          layer: { sound: 'cp', gain: 0.415, nudge: 0.022 },
           bank: 'RolandTR808',
           nudge: 0.012,
           attack: 0.002,
           release: 0.22,
           lpf: 2800,
-          gain: 0.28,
+          gain: 1.16,
           pan: 0.5,
           room: 0.4,
         },
@@ -127,8 +133,18 @@ export class DowntempoComposer extends ComposerRandom implements MoodComposer {
           nudge: -0.004,
           attack: 0.001,
           release: 0.06,
-          gain: 0.14,
+          gain: 0.581,
           pan: 0.55,
+        },
+        perc: {
+          sound: 'rim',
+          bank: 'RolandTR808',
+          attack: 0.001,
+          release: 0.08,
+          lpf: 3600,
+          gain: 0.829,
+          pan: 0.36,
+          room: 0.45,
         },
       },
     };
@@ -155,15 +171,15 @@ export class DowntempoComposer extends ComposerRandom implements MoodComposer {
   sectionShape(type: SectionType): SectionShape {
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.30 };
+        return { bars: 8, activeRoles: new Set(['bass', 'pulse']), intensity: 0.40 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color', 'pulse']),            intensity: 0.50 };
+        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'color', 'pulse']), intensity: 0.55 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.70 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']), intensity: 0.70 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                     intensity: 0.35 };
+        return { bars: 8, activeRoles: new Set(['chord', 'lead', 'color']), intensity: 0.40 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']),    intensity: 0.60 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']), intensity: 0.60 };
     }
   }
 
@@ -182,13 +198,14 @@ export class DowntempoComposer extends ComposerRandom implements MoodComposer {
   }
 
   buildPulse(sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): PulsePattern | null {
-    if (sectionType === 'intro' || sectionType === 'breakdown') return null;
+    if (sectionType === 'breakdown') return null;
     // Halftime: kick on 1, snare on 3, sparse quarter-hats.
     return {
       baseline: {
         kick:  'bd ~ ~ ~ ~ ~ ~ ~',
         snare: '~ ~ ~ ~ sd ~ ~ ~',
-        hat:   'hh ~ hh ~ hh ~ hh ~',
+        hat:   'hh ~ hh hh ~ hh hh ~ hh ~ hh hh hh ~ hh ~',
+        perc:  '~ ~ ~ ~ ~ ~ ~ rim ~ ~ rim ~ ~ ~ ~ ~',
       },
       // Downtempo halftime fill — kick stays on 1, snare echoes back
       // around beat 4. Hats steady so the smoky pocket isn't broken.

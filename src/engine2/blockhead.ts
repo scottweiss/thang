@@ -1,15 +1,15 @@
 /**
- * BlockheadComposer — Blockhead / J Dilla territory. Dusty hip-hop instrumental
- * with gritty Rhodes, upright bass, muted trumpet lead, boom-bap drums.
+ * BlockheadComposer — a dusty sampler. Blockhead, J Dilla, Madlib.
  *
- * 82-96 BPM. Minor/dorian leaning. Loose, swung hat feel. Blue notes on
- * 3rd and 7th. Distinct from lofi: heavier kick, snare behind the beat.
+ * 82-96 BPM, minor and dorian, loose. Everything sounds lifted from a record:
+ * a finger bass, a driven harpsichord chopped into the beat, a flute loop, a
+ * low choir and palm-muted guitar. The boom-bap comes first and hits harder
+ * than lo-fi's, with skittering rim shots behind it.
  */
 
 import type { NoteName, ScaleType, ChordQuality } from '../types';
-import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Instrument, Swing } from './types';
+import type { Voicing, Motif, SectionShape, SectionType, CadenceType, PulsePattern, Swing } from './types';
 import type { MoodComposer, Progression } from './mood-composer';
-import { PRESET } from './voices';
 import { ComposerRandom } from './random';
 
 const BLOCKHEAD_ROOTS: readonly NoteName[] = ['C', 'F', 'Bb', 'Eb', 'G', 'A', 'D'];
@@ -31,6 +31,7 @@ const BLOCKHEAD_PROGRESSIONS: readonly Progression[] = [
 
 export class BlockheadComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'blockhead';
+  readonly roomSize = 1;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     const root = this.pick(BLOCKHEAD_ROOTS);
@@ -52,37 +53,38 @@ export class BlockheadComposer extends ComposerRandom implements MoodComposer {
     return {
       bass: {
         groove: 'broken',
-        sound: 'gm_acoustic_bass',
+        sound: 'gm_electric_bass_finger',
         attack: 0.01,
         decay: 0.45,
         sustain: 0.2,
         release: 0.3,
         lpf: 700,
-        gain: 0.30,
+        gain: 0.753,
         pan: 0.5,
         octaveOffset: -2,
       },
       chord: {
         groove: 'chop',
-        sound: 'gm_epiano2',
-        attack: 0.01,
-        decay: 1.4,
+        sound: 'gm_harpsichord',
+        distort: 0.25,
+        attack: 0.005,
+        decay: 0.7,
         sustain: 0.3,
-        release: 0.9,
-        lpf: 2200,
-        gain: 0.20,
+        release: 0.15,
+        lpf: 1900,
+        gain: 0.258,
         room: 0.45,
         pan: 0.5,
         octaveOffset: -1,
       },
       lead: {
-        sound: 'gm_muted_trumpet',
-        attack: 0.04,
+        sound: 'gm_flute',
+        attack: 0.03,
         decay: 0.25,
         sustain: 0.5,
         release: 0.6,
         lpf: 2400,
-        gain: 0.17,
+        gain: 0.395,
         room: 0.35,
         delay: 0.15,
         pan: 0.67,
@@ -94,69 +96,65 @@ export class BlockheadComposer extends ComposerRandom implements MoodComposer {
           [[2, 2, 0], [6, 2, 2], [26, 4, 1], [58, 2, 1]],
           [[12, 2, 2], [28, 2, 1], [30, 2, 0], [50, 2, 1], [56, 4, 2]],
         ],
-        // Kalimba — African thumb piano gives J Dilla-adjacent texture; frees vibraphone for lofi's signature
-        sound: 'gm_kalimba',
+        sound: 'gm_electric_guitar_muted',
         attack: 0.005,
-        release: 1.2,
-        lpf: 3400,
-        gain: 0.09,
-        room: 0.5,
-        pan: 0.45,
-        octaveOffset: 1,
+        release: 0.2,
+        lpf: 3000,
+        gain: 0.864,
+        room: 0.3,
+        pan: 0.3,
+        octaveOffset: 0,
       },
       pad: {
-        // Atmospheric warm pad sustaining UNDER the Rhodes comping —
-        // adds the "dusty room" feel that boom-bap-with-pads (Madvillain,
-        // Pete Rock instrumentals) is known for. Rooted voicing keeps the
-        // pad from competing with the Rhodes inversions.
-        ...PRESET.warmPad,
-        attack: 0.8,
-        release: 2.5,
-        lpf: 1900,
-        gain: 0.125,
-        room: 0.55,
-        pan: 0.50,
+        // A choir from the back of the record, with the top rolled off
+        sound: 'gm_choir_aahs',
+        attack: 0.4,
+        release: 0.8,
+        lpf: 1300,
+        gain: 0.116,
+        room: 0.4,
+        pan: 0.6,
         octaveOffset: -1,
         voiceLeading: 'rooted',
-      } satisfies Instrument,
+      },
       pulse: {
         kick: {
           sound: 'bd',
-          bank: 'AkaiMPC60',
+          bank: 'LinnDrum',
           attack: 0.001,
           release: 0.28,
           lpf: 1800,
-          gain: 0.585,                 // heavier than lofi
+          gain: 0.416,
           pan: 0.5,
         },
         snare: {
           sound: 'sd',
-          bank: 'AkaiMPC60',
+          bank: 'LinnDrum',
           nudge: 0.012,
           attack: 0.002,
           release: 0.20,
           lpf: 2800,
-          gain: 0.35,
+          gain: 0.25,
           pan: 0.5,
           room: 0.35,
         },
         hat: {
           sound: 'hh',
-          bank: 'AkaiMPC60',
+          bank: 'LinnDrum',
           nudge: -0.003,
           attack: 0.001,
           release: 0.06,
-          gain: 0.16,
+          gain: 0.114,
           pan: 0.55,
         },
         perc: {
           // Rim clicks — ghost-snare skitter, J Dilla trademark
           sound: 'rim',
-          bank: 'AkaiMPC60',
+          bank: 'LinnDrum',
           attack: 0.001,
           release: 0.08,
           lpf: 4000,
-          gain: 0.22,
+          gain: 0.156,
           pan: 0.48,
         },
       },
@@ -183,18 +181,17 @@ export class BlockheadComposer extends ComposerRandom implements MoodComposer {
   }
 
   sectionShape(type: SectionType): SectionShape {
-    // Pad runs through every section as the dusty atmospheric foundation.
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pad', 'color']),                       intensity: 0.40 };
+        return { bars: 4, activeRoles: new Set(['bass', 'pulse']), intensity: 0.50 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pad', 'color', 'pulse']),              intensity: 0.60 };
+        return { bars: 12, activeRoles: new Set(['bass', 'chord', 'color', 'pulse']), intensity: 0.60 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'color', 'pulse']),      intensity: 0.75 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'color', 'pulse']), intensity: 0.75 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'pad', 'color']),                       intensity: 0.45 };
+        return { bars: 4, activeRoles: new Set(['chord', 'lead', 'color']), intensity: 0.45 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'pad', 'lead', 'color', 'pulse']),      intensity: 0.65 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']), intensity: 0.65 };
     }
   }
 
@@ -213,7 +210,7 @@ export class BlockheadComposer extends ComposerRandom implements MoodComposer {
   }
 
   buildPulse(sectionType: SectionType, _phraseIdx: number, _totalPhrases: number): PulsePattern | null {
-    if (sectionType === 'intro' || sectionType === 'breakdown') return null;
+    if (sectionType === 'breakdown') return null;
     // Boom-bap: kick on 1 + "and" of 2 + 3; snare on 2 and 4; swung hats.
     return {
       baseline: {

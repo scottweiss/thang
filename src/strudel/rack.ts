@@ -125,10 +125,15 @@ export class AudioRack {
     }
   }
 
-  /** Fade existing voices on a seek. Normal phrase changes leave tails intact. */
-  release(at = this.ctx.currentTime): void {
+  /** Normal phrase changes keep their full releases. On a beat-aligned
+   * seek, let the old harmony ring briefly under the incoming attacks.
+   * Keep the drums tight and cut quickly for stop or a tempo change. */
+  release(at = this.ctx.currentTime, legato = false): void {
     this.cut = at;
-    for (const [gain] of this.voices) this.fade(gain, at);
+    for (const [gain, role] of this.voices) {
+      const tail = role === 'chord' || role === 'pad' ? 0.085 : 0.045;
+      this.fade(gain, at, legato && role !== 'pulse' && role !== 'bass' ? tail : 0.009);
+    }
     this.voices.clear();
   }
 

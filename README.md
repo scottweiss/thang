@@ -11,12 +11,12 @@ npm run dev
 
 Open the local address Vite prints, normally [localhost:5173/thang](http://localhost:5173/thang/). The first Play gesture starts Web Audio. Samples load in the background. On a slow connection or with a sample host unavailable, synthesized instruments fill in.
 
-**Endless is the default.** Intro plays once. Each trip through Build, Peak, Breakdown and Groove has new chords, motifs, rhythms and details. The key, tempo, instruments and mix stay put. A new session gets a fresh random seed. Reloading this tab keeps the current take.
+**Endless is the default.** Intro plays once. Listen for a theme at Peak and a second line that answers it. Breakdown stretches fragments of the theme and Groove lets the answer lead. On later trips through Build, Peak, Breakdown and Groove, the theme turns upside down, gives the other line a turn and comes back. The chords, rhythm and players in the foreground change while the key, tempo, instruments and mix stay put. Reloading this tab keeps the current take.
 
-- Choose **New take** to write another piece in the current mood with your mixer settings. **Random mood** changes the ensemble.
+- Choose **New take** or press **N** for a different band and rhythm in the current mood. Each mood has four bands and three backing rhythms. The instruments you picked in Mixer, your levels and your hook carry over. **Random mood** switches moods.
 - Click a section to cue it. The arrows move four bars at a time. At the start of a new Build, Previous recalls the Groove you just heard.
 - Use **Loop section** for a fixed section while you work on it. Turn it off to rejoin the evolving arrangement.
-- Click the tempo or key to transpose, tap a tempo, or change swing. Open **Mixer** for instruments, drum machines, levels, mute and solo. The lit dots show which parts are in the current section.
+- Click the tempo or key to transpose, tap a tempo, or change swing. Open **Mixer** for instruments, drum machines, levels, mute and solo. At 100, a part sits at the same level in every mood, whichever instrument plays it. The lit dots show which parts are in the current section.
 - Click the chord to open **Score**. Select a four-bar phrase, then **Vary phrase** for a new version with Undo. Save it before the pass changes if you want to keep it.
 
 ## Bring your own tune
@@ -39,6 +39,8 @@ The microphone opens only while you hum. The sound is analyzed on the page and d
 The heart saves the current pass in **Library** on this browser. Rename, reopen or remove saved takes there. **Export** can copy a playback link or download music. Links carry the seed, pass, phrase edits, tuning, patches and mix in the URL fragment. They reopen at Intro, with endless playback available on Play. No account or upload is involved.
 
 Links use the address of the player you opened. A `localhost` link needs a copy of thang running on that computer. To share across devices, use a hosted player or move the part beginning with `#` to another copy of the same version.
+
+Older links still open with their saved settings. Avril, Flim, Xtal and Syro now appear as **Waltz**, **Music Box**, **Dream Dub** and **Acid Breaks** respectively. The player composes from the saved seed, so the arrangement can change with a new version. Export a WAV to keep the exact sound.
 
 **Heard something you want to keep?** Open **Export**, then choose **Live mix** under **Range**. This saves up to the last 30 seconds of the actual performance, including changes you made while playing. Opening the dialog freezes that selection. Pausing also pauses capture. On browsers with AudioWorklet support, the app keeps this short history in memory. It taps only its own output.
 
@@ -78,7 +80,7 @@ npm run preview
 
 - `check` runs strict TypeScript and the unit and Strudel event tests.
 - `test:browser` runs the player, hook, export, accessibility and endless-play regressions in muted Chromium with sample hosts blocked. A synthetic voice hums into its microphone. To run parts side by side, give each a port: `PORT=4401 npx playwright test --project=browser --shard=1/3`.
-- `check:kits` checks the drum manifest online. `audit:audio` compares 3,456 arrangements and measures all 60 mood and section combinations through the master analyser. It also checks a full WAV and MIDI export while the live player moves into the next pass and verifies the rolling 30-second recording. Allow several minutes.
+- `check:kits` checks the drum manifest online. `audit:audio` compares 3,456 arrangements and measures all 60 mood and section combinations through the master analyser. It renders every part of every mood alone and checks its loudness against the levels in `src/engine2/levels.ts`. It also checks a full WAV and MIDI export while the live player moves into the next pass and verifies the rolling 30-second recording. Allow several minutes.
 - Run `npm run audit:audio -- evolution` for the offline composition check alone. It ignores Intro when comparing passes because Intro only plays once.
 - `build` produces `dist/` and refreshes the tracked GitHub Pages files in `docs/` for the `/thang/` base. It keeps the design notes. The local build never pushes a deployment.
 
@@ -86,7 +88,7 @@ npm run preview
 
 The mood composers in `src/engine2` own the musical choices. Each pass is derived from a seed and a pass number. The performer renders Strudel programs for the current and upcoming phrase together. A Web Audio clock drives scheduling independently of the landscape animation. The browser or operating system can still suspend an audio session.
 
-A hook is set over a finished piece by `src/engine2/hook.ts`, with its own random stream. A take without one renders exactly the same programs as before. `src/listen` turns a voice into notes.
+A hook is set over a finished piece by `src/engine2/hook.ts`, with its own random stream. Adding a hook leaves the band's sounds and drum patterns in place. `src/listen` turns a voice into notes.
 
 `src/strudel` handles native synths, the mixer, effects and sample decoding. The app uses [Strudel](https://strudel.cc/), [WebAudioFont instrument data](https://felixroos.github.io/webaudiofontdata/), and [Tidal Drum Machines](https://github.com/ritchse/tidal-drum-machines). Font data is read as numbers and audio bytes. `src/export` uses the same score in an isolated rendering context.
 

@@ -36,8 +36,9 @@ describe('endless playback', () => {
     second.setRoot('Bb');
     engine.setTempo(146);
     second.setTempo(146);
+    const [intro, ...pass] = engine.getPiece().sections.map(s => s.shape.bars);
     for (let s = 0; s < 1 + 4 * 32; s++) engine.skipSection();
-    second.syncToCycle(8 + 48 * 32);
+    second.syncToCycle(intro + pass.reduce((a, b) => a + b) * 32);
     expect(second.getPattern()).toBe(engine.getPattern());
     const restored = fromTake(decodeTake(encodeTake(takeOf(second)))!);
     restored.seekSection(1);
@@ -87,10 +88,9 @@ describe('endless playback', () => {
     engine.skipSection();
     engine.setLoopSection(true);
     engine.previousPhrase();
-    expect(engine.snapshot()).toMatchObject({ generation: 1, sectionType: 'build', phraseIndex: 1 });
+    expect(engine.snapshot()).toMatchObject({ generation: 1, sectionType: 'build', phraseIndex: engine.getPiece().sections[1].phrases.length - 1 });
     engine.setLoopSection(false);
-    engine.previousPhrase();
-    engine.previousPhrase();
+    engine.getPiece().sections[1].phrases.forEach(() => engine.previousPhrase());
     expect(engine.snapshot()).toMatchObject({ generation: 1, sectionType: 'intro', phraseIndex: 1 });
   });
 });

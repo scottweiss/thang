@@ -77,6 +77,9 @@ export interface MoodComposer {
    */
   buildArp?(scaleType: ScaleType): Motif;
 
+  /** Length of the shared reverb, from a dry booth at 1 to a cathedral at 8. */
+  readonly roomSize: number;
+
   /** Optional swing feel for the whole piece; omit or return null for straight time. */
   swing?(): Swing | null;
 }

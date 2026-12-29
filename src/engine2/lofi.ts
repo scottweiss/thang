@@ -38,6 +38,7 @@ const LOFI_PROGRESSIONS: readonly Progression[] = [
 
 export class LofiComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'lofi';
+  readonly roomSize = 1.5;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     return { root: this.pick(LOFI_ROOTS), scaleType: this.random() < 0.75 ? 'major' : 'minor' };
@@ -61,18 +62,19 @@ export class LofiComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.25,
         release: 0.35,
         lpf: 800,
-        gain: 0.35,
+        gain: 0.648,
         pan: 0.5,
         octaveOffset: -2,
       },
       chord: {
+        groove: 'lazy',
         sound: 'gm_epiano1',
         attack: 0.01,
         decay: 1.2,
         sustain: 0.35,
         release: 0.8,
         lpf: 2400,
-        gain: 0.24,
+        gain: 0.2,
         room: 0.40,
         pan: 0.5,
         octaveOffset: -1,
@@ -84,7 +86,7 @@ export class LofiComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.5,
         release: 0.5,
         lpf: 2600,
-        gain: 0.16,
+        gain: 0.506,
         room: 0.3,
         pan: 0.68,
         octaveOffset: 0,
@@ -99,7 +101,7 @@ export class LofiComposer extends ComposerRandom implements MoodComposer {
         attack: 0.01,
         release: 1.8,
         lpf: 3400,
-        gain: 0.07,
+        gain: 0.172,
         room: 0.6,
         pan: 0.45,
         octaveOffset: 1,
@@ -114,7 +116,7 @@ export class LofiComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.2,
         release: 0.5,
         lpf: 2200,
-        gain: 0.09,
+        gain: 0.343,
         room: 0.45,
         delay: 0.18,
         pan: 0.33,
@@ -126,8 +128,8 @@ export class LofiComposer extends ComposerRandom implements MoodComposer {
           bank: 'AkaiMPC60',
           attack: 0.001,
           release: 0.25,
-          lpf: 2000,
-          gain: 0.49,
+          lpf: 1100,
+          gain: 0.35,
           pan: 0.5,
         },
         snare: {
@@ -136,18 +138,19 @@ export class LofiComposer extends ComposerRandom implements MoodComposer {
           nudge: 0.014,
           attack: 0.002,
           release: 0.18,
-          lpf: 3000,
-          gain: 0.30,
+          lpf: 1900,
+          gain: 0.215,
           pan: 0.5,
           room: 0.3,
         },
         hat: {
           sound: 'hh',
           bank: 'AkaiMPC60',
+          lpf: 5200,
           nudge: -0.004,
           attack: 0.001,
           release: 0.05,
-          gain: 0.135,
+          gain: 0.0966,
           pan: 0.55,
         },
       },
@@ -169,9 +172,8 @@ export class LofiComposer extends ComposerRandom implements MoodComposer {
       [0, 2, 1, 2],       // 1-5-3-5 bouncing
     ];
     const pitches = this.pick(cellPool);
-    // The performer applies swing to the whole ensemble after arranging the eighths.
-    const rhythm = pitches.map(() => 0.5);
-    return { pitches: [...pitches], rhythm, length: pitches.length * 0.5 };
+    const rhythm = this.pick([[0.75, 0.25, 1, 0.5], [1, 0.5, 0.5, 1.5], [0.5, 1, 0.5, 0.75]]);
+    return { pitches: [...pitches], rhythm, length: rhythm.reduce((a, b) => a + b, 0) };
   }
 
   buildArp(_scaleType: ScaleType): Motif {
@@ -183,17 +185,18 @@ export class LofiComposer extends ComposerRandom implements MoodComposer {
   }
 
   sectionShape(type: SectionType): SectionShape {
+    // A beat tape: four bars of keys, then the loop. The guitar gets a short solo.
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                              intensity: 0.35 };
+        return { bars: 4, activeRoles: new Set(['chord', 'color']), intensity: 0.40 };
       case 'build':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'arp', 'color', 'pulse']),              intensity: 0.55 };
+        return { bars: 8, activeRoles: new Set(['bass', 'chord', 'color', 'pulse']), intensity: 0.55 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.70 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']), intensity: 0.70 };
       case 'breakdown':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                              intensity: 0.40 };
+        return { bars: 4, activeRoles: new Set(['bass', 'lead']), intensity: 0.45 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.60 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'color', 'pulse']), intensity: 0.60 };
     }
   }
 

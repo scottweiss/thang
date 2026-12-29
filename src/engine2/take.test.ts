@@ -42,8 +42,14 @@ describe('playback links and saved takes', () => {
   it('replaces a whole kit without mutating the groove, dynamics or original', () => {
     const original = new Engine2('trance', 23).getPiece().voicing;
     const updated = patchVoicing(original, { pulse: 'AkaiMPC60', lead: 'piano' });
-    expect(updated.pulse?.kick).toEqual({ ...original.pulse?.kick, bank: 'AkaiMPC60' });
-    expect(updated.pulse?.snare?.layer).toEqual(original.pulse?.snare?.layer);
+    // The gain follows the recordings, which are not equally loud. All else stays.
+    const { kick, snare } = original.pulse!;
+    expect(updated.pulse?.kick).toEqual({ ...kick, bank: 'AkaiMPC60', gain: expect.any(Number) });
+    expect(updated.pulse!.kick!.gain).toBeGreaterThan(kick!.gain);
+    expect(updated.pulse?.snare?.layer).toEqual({ ...snare?.layer, gain: expect.any(Number) });
+    const kept = patchVoicing(original, { pulse: 'RolandTR909' }).pulse!;
+    expect(kept.kick).toEqual(kick);
+    expect(kept.snare).toEqual(snare);
     expect(updated.pulse?.hat?.bank).toBe('AkaiMPC60');
     expect(original.pulse?.kick?.bank).toBe('RolandTR909');
     expect(updated.lead?.sound).toBe('gm_piano');

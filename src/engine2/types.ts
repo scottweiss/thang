@@ -37,8 +37,12 @@ export interface Instrument {
   fmH?: number;
   /** Low-pass filter cutoff in Hz */
   lpf?: number;
+  /** Filter resonance */
+  lpq?: number;
   /** Reverb room amount (0-1) */
   room?: number;
+  /** Reverb length. The composer sets one for the whole band, which shares a room. */
+  roomSize?: number;
   /** Delay send (0-1) */
   delay?: number;
   /** Base gain for this role before per-note dynamics */
@@ -82,7 +86,8 @@ export interface Instrument {
    * tones follow the local harmony, even for altered and suspended chords. */
   responses?: [onset: number, length: number, tone: number][][];
   /** Rhythmic articulation of a voice, chosen by the mood. */
-  groove?: 'offbeat' | 'octaves' | 'broken' | 'walk' | 'pickup' | 'stabs' | 'roll' | 'chop' | 'hold';
+  groove?: 'offbeat' | 'octaves' | 'broken' | 'walk' | 'pickup' | 'stabs' | 'roll' | 'chop' | 'hold'
+    | 'oompah' | 'waltz' | 'gate' | 'skank' | 'lazy' | 'dub';
   /**
    * Voice-leading style for chord rendering. Most pads (Rhodes, halo,
    * polysynth) sound natural with `'free'` voice leading — inversions are
@@ -193,6 +198,8 @@ export interface Phrase {
   chordQualities: ChordQuality[];
   /** Lead motif for this phrase */
   motif: Motif;
+  /** A second gesture for alternate statements of the lead. */
+  reply?: Motif;
   /**
    * Which bar positions within the phrase get a motif statement.
    * For AABA over 4 bars: [true, true, false, true] (B = rest).
@@ -237,6 +244,10 @@ export interface Swing {
 export interface Arrangement {
   sections: Section[];
   arpMotif?: Motif;
+  /** Keep the unedited score for voice leading, so edits stay local. */
+  originalSections?: Section[];
+  /** On later passes the Build follows this Groove, skipping the Intro. */
+  priorGroove?: Section;
 }
 
 export interface Piece extends Arrangement {

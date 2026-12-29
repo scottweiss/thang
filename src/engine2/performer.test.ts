@@ -108,21 +108,27 @@ describe('shared bus', () => {
     }
   });
 
-  it('delays are tempo-synced and reverb has one shared size', () => {
+  it('delays are tempo-synced and the whole band shares its mood\'s room', () => {
     let sawDelay = false;
-    for (const mood of ['dnb', 'lofi', 'ambient', 'flim', 'downtempo', 'xtal', 'plantasia', 'avril'] as const) {
+    const sizes = new Set<string>();
+    for (const mood of ENGINE2_MOODS) {
+      const inMood = new Set<string>();
       const e = new Engine2(mood);
       for (let i = 0; i < 4; i++) {
         const p = e.getPattern();
         const delays = (p.match(/\.delay\(/g) ?? []).length;
         if (delays) sawDelay = true;
         expect((p.match(/\.delaysync\(0\.1875\)/g) ?? []).length).toBe(delays);
-        const rooms = (p.match(/\.room\(/g) ?? []).length;
-        expect((p.match(/\.roomsize\(3\)/g) ?? []).length).toBe(rooms);
+        const rooms = [...p.matchAll(/\.roomsize\(([\d.]+)\)/g)].map(m => m[1]);
+        expect(rooms.length).toBe((p.match(/\.room\(/g) ?? []).length);
+        rooms.forEach(size => inMood.add(size));
         e.skipSection();
       }
+      expect(inMood.size, mood).toBe(1);
+      inMood.forEach(size => sizes.add(size));
     }
     expect(sawDelay).toBe(true);
+    expect(sizes.size).toBeGreaterThanOrEqual(6);
   });
 });
 

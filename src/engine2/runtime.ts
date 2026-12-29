@@ -7,6 +7,7 @@ import { voiceOf } from './performer';
 import { sanitizeCycle } from './schedule';
 import { defaultMix, type Mix } from './mix';
 import type { Patches } from './patches';
+import { rerollSeed } from './reroll';
 import { freshSeed } from './random';
 import { fromTake, takeOf, type Take } from './take';
 
@@ -191,7 +192,8 @@ export class Engine2Runtime {
   }
 
   regenerate(): void {
-    const engine = new Engine2(this.engine.getMood(), freshSeed(), 0, this.engine.getHook());
+    const { mood, seed } = this.engine.snapshot();
+    const engine = new Engine2(mood, rerollSeed(seed), 0, this.engine.getHook());
     this.load(takeOf(engine, this.mix, this.patches));
   }
 
@@ -318,9 +320,9 @@ export class Engine2Runtime {
     const role = voicing.lead ? 'lead' : 'color';
     const inst = voicing[role]!;
     const midi = stepPitch(step, key.root, key.scaleType, 4 + (inst.octaveOffset ?? 0));
-    // A written part is balanced against the band. The player has to hear
-    // themselves over it, and even more so alone.
-    const gain = Math.max(0.13, inst.gain) * (0.5 + velocity * 0.65) * (this.status === 'playing' ? 2 : 3);
+    // A written lead already sits on top of the band. A player needs a little
+    // more to follow their own hands, and more again with nothing around them.
+    const gain = inst.gain * (0.5 + velocity * 0.65) * (this.status === 'playing' ? 1.2 : 1.8);
     audio.holdNote(id, voiceOf({ ...inst, gain }, midi), role, tempo);
     if (!this.pressed.has(id)) audio.releaseNote(id);
   }

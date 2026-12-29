@@ -5,8 +5,10 @@ import { decodeTake, encodeTake, fromTake, takeOf } from './take';
 import { Engine2 } from './engine';
 
 /** A shared link has to reopen the same music after the engine grows a new
- * feature. These digests were taken from the programs at 82d132a. */
-describe('takes shared before hooks existed', () => {
+ * feature. These digests change only when the music is meant to change, and
+ * then every existing link gets a new arrangement in its old key and tempo.
+ * Last taken when takes gained alternate bands, rhythms and recurring themes. */
+describe('shared takes', () => {
   it.each(ENGINE2_MOODS)('%s still renders every phrase byte for byte', mood => {
     const hash = createHash('sha256');
     for (const [seed, generation] of [[1, 0], [138895, 0], [0xfffffffe, 1], [31361, 7]]) {

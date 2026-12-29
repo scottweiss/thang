@@ -2,11 +2,21 @@
 
 The starting point was `audio-rework` at `5f20b1f`. The branch review compared it with `0d1a080` and the September [design](docs/superpowers/specs/2026-09-30-audio-rework-design.md) and [implementation plan](docs/superpowers/plans/2026-09-30-audio-rework.md). The broader audit also covered composition, playback, the interface, saving, export and the Pages build.
 
+## Rerolls and transitions · December 28, 2026
+
+**New take** changes both the band and the backing rhythm. Mixer overrides still win. Strudel event tests check four distinct sets of pitched sounds in each mood's opening and Peak. A separate test holds the notes, chords, patches and tempo fixed and checks three distinct attack patterns for bass and chords in each mood.
+
+The composer now trades two lines across sections. Over four passes the main theme is stated, inverted, handed to the answering part and brought back. Drummers vary their pickups, arpeggios change speed and parts take turns sitting out. The performer carries bass and chord positions across phrases, eases parts in and out at different rates and lets the old harmony ring briefly on beat-aligned seeks.
+
+The offline sweep covered 48,672 four-bar programs across 3,456 arrangements. Every arrangement within each mood had a distinct program with Intro excluded. On the same scores, comparing the last chord of one section to the first of the next where both played, average movement per voice fell from 2.98 to 1.91 semitones versus resetting at every phrase. Of 7,872 such changes, 486 averaged at least six semitones of movement, down from 1,078. This comparison omits the wrap between passes and pairs voices from low to high.
+
+Strict TypeScript, 288 tests, the offline composition sweep and the production build passed. Browser playback and loudness could not be rechecked in this environment. The listening and level measurements below describe earlier versions.
+
 ## Endless playback
 
 The old engine wrapped to Build with the same prewritten phrases. An independent new session starts from a random 32-bit seed. One pass consists of Intro, Build, Peak, Breakdown and Groove. Intro plays once during continuous listening. Before the end of Groove, the scheduler prepares the next pass. It hands those exact notes to the player at the boundary.
 
-Each new pass writes new harmony, lead material, percussion answers and ornament choices. Individual cells can recur. The key, tempo, patches, swing and mix stay stable. Only an explicit section loop pins a section. The engine keeps the adjacent arrangements, so Previous can reach back across a wrap without storing an ever-growing recording.
+Each new pass writes new harmony, a counterline, percussion answers and ornament choices around the take's theme. Individual cells can recur. The key, tempo, patches, swing and mix stay stable. Only an explicit section loop pins a section. The engine keeps the adjacent arrangements, so Previous can reach back across a wrap without storing an ever-growing recording.
 
 A saved take identifies the current pass and any four-bar variations. It can reconstruct the score without replaying earlier passes. The link opens at Intro. It does not store an audio recording, an exact playhead time, monitor volume or a section loop. Reverb, synth phase, sample availability and later changes to a composer can change the resulting audio.
 
@@ -17,15 +27,32 @@ A later review started from `82d132a`. It measured the running player first, the
 | Finding | Change and evidence |
 | --- | --- |
 | A jump started at the next schedulable moment, up to 0.49 of a beat off the grid, so the groove stumbled. | A jump now waits for the next beat and the old music plays up to that seam. Six kinds of jump are checked in the browser. A move to another tempo still starts at once. |
-| Moods differed by 8 dB, from -21.9 LUFS (Flim) to -13.9 (Trance). A change of mood was a volume jump. | `levels.ts` trims each mood ahead of the compressor, in playback and export. The same offline renders now span 1.2 dB. |
+| Moods differed by 8 dB, from -21.9 LUFS (Flim) to -13.9 (Trance). A change of mood was a volume jump. | `levels.ts` trims each mood ahead of the compressor, in playback and export. The trims were measured again after the parts were balanced, and full mixes now lie between -15.5 and -17 LUFS. |
 | The landscape listened after the volume control and went flat when muted. | It has its own tap before the volume. |
 | The landscape ran at 20 frames per second on every machine. | It runs at about 30 and drops to 20 only where the display cannot keep up. |
 
-**How a hook is set.** The composer finishes its piece first. A second pass, with its own random stream, chooses what each phrase does with the tune and then searches the mood's own progressions, and hybrids of them, for chords that carry it. Over 960 pieces the new chords score 0.56 to 0.69 by mood on a scale from -1 to 1. The chords those pieces had before score 0.07 to 0.37 against the same tunes. Tests hold the promises: Peak opens with the exact tune, drums, sounds and tempo stay the same, and a link with every setting changed fits its length limit. Digests of every rendered phrase, taken before this work, show that takes without a hook have not changed.
+**How a hook is set.** The composer finishes its piece first. A second pass, with its own random stream, chooses what each phrase does with the tune and then searches the mood's own progressions, and hybrids of them, for chords that carry it. Over 960 pieces the new chords score 0.56 to 0.69 by mood on a scale from -1 to 1. The chords those pieces had before score 0.07 to 0.37 against the same tunes. Tests hold the promises: Peak opens with the exact tune, drums, sounds and tempo stay the same, and a link with every setting changed fits its length limit. Digests of every rendered phrase, taken before this work, showed that takes without a hook did not change. They were taken again when the moods were rewritten.
 
 **How a hum is read.** The app tracks pitch every 10 ms, follows the most likely path through semitones and rests, and corrects for a voice that is in tune only with itself. It then looks for the pulse that puts the notes on simple positions, and for the key that explains them. In tests a synthetic voice with vibrato, scoops, noise and unsteady timing stands in for a person. A real voice in a real room is harder. The grid is there to correct what the app gets wrong.
 
 **Checks.** 214 unit tests and 27 browser tests pass, along with the three audits: 3,456 arrangements, all 60 mood and section combinations with the online instruments, and full exports during playback. The production build was also played in WebKit, with a hum in Chromium only. Firefox and MIDI hardware were not tested.
+
+## Moods that sounded alike, parts at different levels
+
+A listener reported that many moods sounded the same, and that instruments played at different levels with every fader at 100. Both were true, and one fed the other: the loudest pitched part was often the same wide pad.
+
+| Finding | Change and evidence |
+| --- | --- |
+| A fader at 100 meant "the gain in the code", which says nothing about how loud an instrument sounds. Soloed parts within one mood were 11 to 32 dB apart. Blockhead's kalimba and Xtal's glockenspiel could not be heard at all. | `PART_LEVEL` in `levels.ts` gives each kind of part one level for all moods, 5.5 dB from top to bottom: drums, lead, bass, chords, detail, arpeggio, pad. Every gain was solved from soloed renders. On a take the solver never saw, all parts land within 2 dB. |
+| A swapped instrument kept the gain of the one it replaced. It landed 4 dB off on average and up to 18. A TR-808 made the drums 14 dB quieter. | `patches.ts` holds the measured loudness of each patch and drum sample. In parts not used for the measurement, half of the swaps land within 1.2 dB. A piano or pluck in place of ambient's pad still fades away before the next chord. |
+| Ten of twelve moods shared one form or nearly so, seven used the same saw for chords, and all shared one reverb. | Each mood has its own form, order of entries, band, chord rhythm and room. |
+| MIDI velocity came from the raw gain. | It now follows the accents within a part and the balance between parts. |
+
+**How alike.** A fingerprint of each mood at Peak compares spectrum, movement, attacks and onset rate over three takes, with loudness removed. Two takes of one mood were 1.0 apart before and 1.5 now. The five closest pairs of moods, all among Plantasia, Ambient, Downtempo and Flim, went from 1.3 to 2.0 apart to 4.2 to 5.6. The closest pair is now Trance and Disco at 2.1. They were 2.7 apart before, and both keep a kick on every beat. The measure does not hear form, melody or harmony.
+
+**Existing links and saved takes** keep their key, tempo and hook. The arrangement and the sounds are new, because the composers changed. Avril also keeps the tempo stored in the link, so an old link plays the waltz faster than a new take.
+
+**Checks.** 214 unit tests and 27 browser tests pass, and so do the audits, which now include the level check. At full volume with every fader at 150, no sample passed 0.94 of full scale in any mood. The mixes were measured, not judged by ear.
 
 ## Findings across the player
 
@@ -46,22 +73,22 @@ A later review started from `82d132a`. It measured the running player first, the
 
 ## Music by mood
 
-Every composer gained two additional progressions. Longer melodic sections now choose between shortening a motif, stretching its rhythm and reversing its melodic direction before the reprise. Drum phrases can answer the first bars, and a separate transition fill can land on the last bar.
+These are the original bands. Each mood also has three alternate lineups. Longer melodic sections choose between shortening a motif, stretching its rhythm and reversing its melodic direction before the reprise. Drum phrases can answer the first bars, and a separate transition fill can land on the last bar.
 
 | Mood | Arrangement |
 | --- | --- |
-| Plantasia | A round triangle lead, warm pad, softly filtered square arpeggios and short marimba replies. |
-| Trance | Rolling offbeat bass, wide saws, bright plucks, a layered backbeat and a four-on-the-floor pulse. |
-| Ambient | Slow chord changes, sustained low tones, sparse FM bells and a higher layer that enters at Peak. No drums. |
-| Lo-fi | Walking upright, electric piano, jazz guitar, vibraphone and a swung backbeat with early hats. |
-| Disco | Slap-bass octaves, brass stabs, clavinet, strings and a plucked counterline. |
-| Downtempo | Halftime drums, a delayed clap, sub bass, warm pad, muted trumpet and glassy replies. |
-| Avril | Rolled piano figures, accordion, celesta and a cello layer at Peak. No drums. |
-| Blockhead | Upright bass, reed electric piano, muted trumpet and kalimba over a swung MPC60 beat. |
-| Flim | Music box, celesta and harp above a soft moving pad. No drums. |
-| Xtal | Fretless bass, modal chords, a gently modulated lead and a choir behind the glockenspiel. |
-| Syro | Broken FM bass, chopped chords, a short square lead and displaced percussion. |
-| Drum & Bass | Detuned Reese bass, a fast break, wide chords, alto sax, vibraphone and electric piano. |
+| Plantasia | A bouncing triangle bass and offbeat square-wave chords, a round lead, soft arpeggios and marimba replies. No drums or pads, and a dry room. |
+| Trance | Starts with kick and offbeat bass. Wide saws gated in sixteenths, bright plucks and a 16-bar breakdown that ends in a snare roll. |
+| Ambient | One slow pad alone, then low sustained tones, single felt-piano notes and a higher layer at Peak. The largest room. No drums. |
+| Lo-fi | Electric piano that leans ahead of the bar, walking upright, jazz guitar, vibraphone and a dull, swung backbeat. Short intro and breakdown. |
+| Disco | Starts with slap bass and drums. Brass stabs, clavinet, strings and sixteenth-note rhythm guitar. |
+| Downtempo | Starts with a dub bass line and halftime drums in swung sixteenths. Organ skanks in a long delay, kalimba and muted trumpet. No pad. |
+| Waltz | A waltz at 58 to 72 turns a minute. Piano bass and chords, accordion, violin and a cello layer at Peak. No drums. |
+| Blockhead | Starts with finger bass and a hard LinnDrum beat. A driven, chopped harpsichord, a flute, muted guitar and a low choir. |
+| Music Box | Starts with music box and celesta alone. Rolled harp chords, ocarina and a sustained low sine. No drums or pads. |
+| Dream Dub | Starts with choir and glockenspiel. Short calls leave space for echoes over a soft, syncopated break. |
+| Acid Breaks | Starts with drums and FM bass. An acid lead through a resonant filter, short FM chops and displaced percussion in a dry room. |
+| Drum & Bass | Strings and electric piano, then the break. The Reese bass waits for Peak. Alto sax, nylon guitar and a half-speed breakdown. |
 
 ## Verification
 

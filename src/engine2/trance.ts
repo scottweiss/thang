@@ -30,6 +30,7 @@ const TRANCE_PROGRESSIONS: readonly Progression[] = [
 
 export class TranceComposer extends ComposerRandom implements MoodComposer {
   readonly name = 'trance';
+  readonly roomSize = 4;
 
   pickKey(): { root: NoteName; scaleType: ScaleType } {
     return { root: this.pick(TRANCE_ROOTS), scaleType: 'minor' };
@@ -49,16 +50,18 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.1,
         release: 0.08,
         lpf: 1200,
-        gain: 0.30,
+        gain: 1.13,
         pan: 0.5,
         octaveOffset: -2,      // bass at octave 2
       },
       chord: {
+        // Chopped into sixteenths over the kick, held open in the breakdown
+        groove: 'gate',
         ...PRESET.superPad,
-        attack: 0.15,
-        release: 1.5,
+        attack: 0.012,
+        release: 0.3,
         lpf: 3200,
-        gain: 0.215,
+        gain: 0.169,
         room: 0.35,
         pan: 0.5,
         octaveOffset: -1,      // strings at octave 3
@@ -71,7 +74,7 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.7,
         release: 0.25,
         lpf: 3500,
-        gain: 0.20,
+        gain: 0.435,
         room: 0.30,
         delay: 0.25,
         pan: 0.52,
@@ -87,7 +90,7 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
         attack: 1.2,
         release: 2.5,
         lpf: 2800,
-        gain: 0.08,
+        gain: 0.3,
         room: 0.55,
         pan: 0.5,
         octaveOffset: 0,
@@ -101,7 +104,7 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
         sustain: 0.15,
         release: 0.15,
         lpf: 4200,
-        gain: 0.135,
+        gain: 0.35,
         room: 0.20,
         delay: 0.30,
         pan: 0.34,
@@ -115,17 +118,17 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
           attack: 0.001,
           release: 0.25,
           lpf: 3000,
-          gain: 0.43,
+          gain: 0.203,
           pan: 0.5,
         },
         snare: {
           sound: 'sd',
-          layer: { sound: 'cp', gain: 0.11, nudge: 0.009 },
+          layer: { sound: 'cp', gain: 0.0521, nudge: 0.009 },
           bank: 'RolandTR909',
           attack: 0.002,
           release: 0.2,
           lpf: 4500,
-          gain: 0.32,
+          gain: 0.151,
           pan: 0.5,
           room: 0.2,
         },
@@ -134,7 +137,7 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
           bank: 'RolandTR909',
           attack: 0.001,
           release: 0.06,
-          gain: 0.19,
+          gain: 0.0899,
           pan: 0.61,
         },
         perc: {
@@ -144,7 +147,7 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
           attack: 0.001,
           release: 1.5,
           lpf: 6000,
-          gain: 0.22,
+          gain: 0.104,
           pan: 0.52,
         },
       },
@@ -166,10 +169,8 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
       [0, 1, 2, 3],   // 1-3-5-8 — ascending through octave
     ];
     const pitches = this.pick(hookPool);
-    // Rhythm: eighth notes (0.5 beat each) — 4 eighths = 2 beats
-    const rhythm = pitches.map(() => 0.5);
-    const length = rhythm.reduce((a, b) => a + b, 0);
-    return { pitches: [...pitches], rhythm, length };
+    const rhythm = this.pick([[0.5, 0.5, 0.5, 0.5], [0.75, 0.75, 0.5, 1], [1, 0.5, 0.5, 1.5]]);
+    return { pitches: [...pitches], rhythm, length: rhythm.reduce((a, b) => a + b, 0) };
   }
 
   buildArp(_scaleType: ScaleType): Motif {
@@ -182,20 +183,18 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
   }
 
   sectionShape(type: SectionType): SectionShape {
+    // A club record: beat first, a long climb, and a breakdown with the drums out.
     switch (type) {
       case 'intro':
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'color']),                              intensity: 0.30 };
+        return { bars: 8, activeRoles: new Set(['bass', 'pulse']), intensity: 0.45 };
       case 'build':
-        // Arp enters in the build — that cascading "we're going somewhere" feel
-        return { bars: 8,  activeRoles: new Set(['bass', 'chord', 'arp', 'color', 'pulse']),              intensity: 0.55 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'arp', 'pulse']), intensity: 0.60 };
       case 'peak':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.95 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']), intensity: 0.95 };
       case 'breakdown':
-        // Arp persists through the breakdown — the moment the lead and arp
-        // lock together over filtered drums is the genre's signature.
-        return { bars: 8,  activeRoles: new Set(['chord', 'lead', 'arp', 'color']),                       intensity: 0.40 };
+        return { bars: 16, activeRoles: new Set(['chord', 'lead', 'arp', 'color', 'pulse']), intensity: 0.40 };
       case 'groove':
-        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'color', 'pulse']),      intensity: 0.75 };
+        return { bars: 16, activeRoles: new Set(['bass', 'chord', 'lead', 'arp', 'pulse']), intensity: 0.80 };
     }
   }
 
@@ -211,8 +210,18 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
     return 'open';
   }
 
-  buildPulse(sectionType: SectionType, phraseIdx: number, _totalPhrases: number): PulsePattern | null {
-    if (sectionType === 'intro' || sectionType === 'breakdown') return null;
+  buildPulse(sectionType: SectionType, phraseIdx: number, totalPhrases: number): PulsePattern | null {
+    if (sectionType === 'breakdown') {
+      // Nothing until the last four bars, then a snare roll back into the drop.
+      return phraseIdx < totalPhrases - 1 ? null : {
+        baseline: { snare: 'sd sd sd sd' },
+        answer: { snare: 'sd sd sd sd sd sd sd sd' },
+        fill: { snare: 'sd sd sd sd sd sd sd sd sd sd sd sd sd sd sd sd' },
+      };
+    }
+    if (sectionType === 'intro') {
+      return { baseline: { kick: 'bd bd bd bd', hat: '~ hh ~ hh ~ hh ~ hh' } };
+    }
     // Four-on-the-floor; first phrase of peak gets a crash anthem-lift.
     const crashThisPhrase = sectionType === 'peak' && phraseIdx === 0;
     return {
@@ -233,7 +242,6 @@ export class TranceComposer extends ComposerRandom implements MoodComposer {
         kick:  'bd bd bd bd',
         snare: '~ ~ ~ ~ sd ~ ~ ~ ~ ~ ~ ~ sd sd sd sd',
         hat:   '~ hh ~ hh ~ hh ~ hh',
-        perc:  'cr ~ ~ ~ ~ ~ ~ ~',
       },
     };
   }

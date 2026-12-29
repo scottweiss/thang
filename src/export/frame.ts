@@ -2,6 +2,7 @@ import { fromTake, decodeTake } from '../engine2/take';
 import { MOOD_LEVEL } from '../engine2/levels';
 import { gainFor } from '../engine2/mix';
 import { createRack, roleOf } from '../strudel/rack';
+import { MOODS } from '../ui/moods';
 import { encodeMidi, type PhraseEvents } from './midi';
 import { fadeTail, renderAudio, smoothLoop } from './offline';
 import { encodeWav } from './wav';
@@ -51,7 +52,7 @@ async function render({ recipe, format, section, phrase }: RenderRequest): Promi
   }
   if (format === 'midi') {
     const { noteToMidi } = await import('@strudel/web');
-    return { data: encodeMidi(score, take.tempo, take.mix, take.mood, noteToMidi).buffer, fallback: false };
+    return { data: encodeMidi(score, take.tempo, take.mix, MOODS[take.mood].name, noteToMidi).buffer, fallback: false };
   }
   const fallback = !(await samples);
   const timer = setInterval(() => parent.postMessage({ progress: ctx.currentTime / ctx.length * rate }, location.origin), 200);

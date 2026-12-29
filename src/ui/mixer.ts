@@ -13,13 +13,15 @@ const SOUNDS: Record<string, string> = {
   gm_string_ensemble_1: 'Strings', gm_string_ensemble_2: 'String section', gm_voice_oohs: 'Choir',
   gm_alto_sax: 'Alto sax', gm_piano: 'Grand piano', gm_music_box: 'Music box',
   gm_orchestral_harp: 'Harp', gm_fretless_bass: 'Fretless bass', gm_brass_section: 'Brass',
-  gm_muted_trumpet: 'Muted trumpet',
+  gm_muted_trumpet: 'Muted trumpet', gm_drawbar_organ: 'Organ', gm_electric_bass_finger: 'Electric bass',
+  gm_electric_guitar_clean: 'Clean guitar', gm_electric_guitar_muted: 'Muted guitar',
+  gm_acoustic_guitar_nylon: 'Nylon guitar', gm_choir_aahs: 'Choir', gm_synth_strings_1: 'Synth strings',
 };
 function voiceName(voice: Instrument): string {
   const sound = voice.sound;
   if (sound === 'supersaw') return voice.spread === 0 ? 'Reese bass' : voice.unison === 5 ? 'Wide saw' : 'Warm pad';
   if (sound === 'sine') return voice.fmIndex ? voice.fmH === 3.5 ? 'FM glass' : 'FM synth' : 'Sub bass';
-  if (sound === 'sawtooth') return voice.lpenv === 4 ? 'Plucked synth' : 'Sawtooth';
+  if (sound === 'sawtooth') return voice.lpenv === 4 ? 'Plucked synth' : voice.lpq ? 'Acid synth' : 'Sawtooth';
   const name = sound.replace(/^gm_/, '').replaceAll('_', ' ');
   return SOUNDS[sound] ?? name[0].toUpperCase() + name.slice(1);
 }

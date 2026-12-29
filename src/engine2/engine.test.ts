@@ -3,6 +3,9 @@ import { Engine2, hasEngine2 } from './engine';
 import { evalPattern } from './test-support/strudel-eval';
 import type { Pattern } from '@strudel/web';
 
+// Pin sound-specific assertions to the original instrumentation and beat.
+const ORIGINAL_BAND = 4;
+
 describe('engine2', () => {
   it('has a composer for every mood (full catalog coverage)', () => {
     expect(hasEngine2('plantasia')).toBe(true);
@@ -20,32 +23,31 @@ describe('engine2', () => {
   });
 
   it('Dnb runs at 168-178 BPM with dorian/minor + amen-style break', () => {
-    const e = new Engine2('dnb');
+    const e = new Engine2('dnb', ORIGINAL_BAND);
     expect(e.getTempo()).toBeGreaterThanOrEqual(168);
     expect(e.getTempo()).toBeLessThanOrEqual(178);
     expect(['dorian', 'minor']).toContain(e.getKey().scaleType);
-    const barSec = (60 / e.getTempo()) * 4;
-    e.advance(barSec * 17);  // through intro + build into peak
-    const pattern = e.getPattern();
-    // Atmospheric pad + sax + vibraphone characteristic of liquid DnB
+    const pattern = e.renderAt(2, 0);
+    // Long strings, sax and nylon guitar
+    expect(pattern).toContain('gm_synth_strings_1');
     expect(pattern).toContain('gm_alto_sax');
-    expect(pattern).toContain('gm_vibraphone');
+    expect(pattern).toContain('gm_acoustic_guitar_nylon');
     // Amen-style: kick on 1 and "and of 3" within a 16-step bar
     expect(pattern).toMatch(/bd ~ ~ ~ ~ ~ ~ ~ ~ ~ bd ~ ~ ~ ~ ~/);
     // Snare on 2 and 4 in 16-step grid
     expect(pattern).toMatch(/~ ~ ~ ~ sd ~ ~ ~ ~ ~ ~ ~ sd ~ ~ ~/);
-    // Reese-style synth bass: detuned mono supersaw (detune 0.4 is unique to the reese preset)
+    // Reese-style synth bass: detuned mono supersaw (detune 0.4 is unique to the reese preset).
+    // It drops at the peak, so the build has to hold it back.
     expect(pattern).toMatch(/\.sound\("supersaw"\)/);
     expect(pattern).toMatch(/\.detune\(0\.4\)/);
+    expect(e.renderAt(1, 0)).not.toMatch(/\.detune\(0\.4\)/);
   });
 
   it('Lofi uses warm tempo + extended harmony + hip-hop pulse at peak', () => {
-    const e = new Engine2('lofi');
+    const e = new Engine2('lofi', ORIGINAL_BAND);
     expect(e.getTempo()).toBeGreaterThanOrEqual(75);
     expect(e.getTempo()).toBeLessThanOrEqual(92);
-    const barSec = (60 / e.getTempo()) * 4;
-    e.advance(barSec * 17);  // into peak
-    const pattern = e.getPattern();
+    const pattern = e.renderAt(2, 0);
     expect(pattern).toMatch(/gm_epiano1/);
     expect(pattern).toMatch(/gm_acoustic_bass/);
     // peak section must have drums
@@ -53,7 +55,7 @@ describe('engine2', () => {
   });
 
   it('Disco has the iconic open-hat offbeat pattern at peak', () => {
-    const e = new Engine2('disco');
+    const e = new Engine2('disco', ORIGINAL_BAND);
     expect(e.getKey().scaleType).toBe('major');
     expect(e.getTempo()).toBeGreaterThanOrEqual(112);
     expect(e.getTempo()).toBeLessThanOrEqual(125);
@@ -66,14 +68,11 @@ describe('engine2', () => {
   });
 
   it('Trance produces a minor-key pattern with drums at peak', () => {
-    const e = new Engine2('trance');
+    const e = new Engine2('trance', ORIGINAL_BAND);
     expect(e.getKey().scaleType).toBe('minor');
     expect(e.getTempo()).toBeGreaterThanOrEqual(128);
     expect(e.getTempo()).toBeLessThanOrEqual(138);
-    // Advance into peak section
-    const barSec = (60 / e.getTempo()) * 4;
-    e.advance(barSec * 17);  // intro(8) + build(8) = 16; +1 to enter peak
-    const pattern = e.getPattern();
+    const pattern = e.renderAt(2, 0);
     // Peak should have drums
     expect(pattern).toMatch(/\bbd\b/);
     // native saw voices: rolling bass + saw lead
@@ -141,35 +140,32 @@ describe('engine2', () => {
   });
 
   it('pattern contains all expected Plantasia roles (bass/chord/lead/color)', () => {
-    // Intro has [bass, chord, color] active. Advance to peak/groove for full voicing.
-    const e = new Engine2('plantasia');
-    // advance through intro (8 bars) + build (8 bars) to reach peak
-    const barSec = (60 / e.getTempo()) * 4;
-    e.advance(barSec * 20);
-    const pattern = e.getPattern();
+    const e = new Engine2('plantasia', ORIGINAL_BAND);
+    const pattern = e.renderAt(2, 0);
     // Instruments should appear in the Strudel code
-    for (const sound of ['sine', 'supersaw', 'triangle', 'gm_marimba', 'square']) {
+    for (const sound of ['triangle', 'gm_marimba', 'square']) {
       expect(pattern).toContain(`.sound("${sound}")`);
     }
+    expect(pattern).not.toContain('supersaw');
   });
 
-  it('Downtempo uses halftime drums + warm pad at peak', () => {
-    const e = new Engine2('downtempo');
+  it('Downtempo uses halftime drums + organ skanks at peak', () => {
+    const e = new Engine2('downtempo', ORIGINAL_BAND);
     expect(e.getTempo()).toBeGreaterThanOrEqual(70);
     expect(e.getTempo()).toBeLessThanOrEqual(90);
-    const barSec = (60 / e.getTempo()) * 4;
-    e.advance(barSec * 17);  // past intro+build into peak
-    const pattern = e.getPattern();
-    expect(pattern).toMatch(/\.vib\(4\)/);          // warmPad preset (supersaw with gentle vibrato)
+    const pattern = e.renderAt(2, 0);
+    expect(pattern).toContain('gm_drawbar_organ');
+    expect(pattern).not.toContain('supersaw');
     expect(pattern).toMatch(/\bbd\b/);
     // halftime: kick on 1 only (baseline 'bd ~ ~ ~ ~ ~ ~ ~'), not bd-per-beat
     expect(pattern).toMatch(/bd ~ ~ ~ ~ ~ ~ ~/);
   });
 
-  it('Avril produces a drumless piano-led pattern throughout', () => {
-    const e = new Engine2('avril');
-    expect(e.getTempo()).toBeGreaterThanOrEqual(90);
-    expect(e.getTempo()).toBeLessThanOrEqual(110);
+  it('Avril produces a drumless piano waltz throughout', () => {
+    const e = new Engine2('avril', ORIGINAL_BAND);
+    // One turn of the waltz per beat
+    expect(e.getTempo()).toBeGreaterThanOrEqual(58);
+    expect(e.getTempo()).toBeLessThanOrEqual(72);
     const barSec = (60 / e.getTempo()) * 4;
     // Walk the whole piece — no drums should ever appear
     for (let i = 0; i < 10; i++) {
@@ -180,27 +176,25 @@ describe('engine2', () => {
     }
     // Peak should include piano and accordion
     const peakPattern = e.renderAt(2, 0);
-    for (const voice of ['gm_piano', 'gm_accordion', 'gm_celesta', 'gm_cello']) {
+    for (const voice of ['gm_piano', 'gm_accordion', 'gm_violin', 'gm_cello']) {
       expect(peakPattern).toContain(voice);
     }
   });
 
-  it('Blockhead has boom-bap pulse with gritty Rhodes at peak', () => {
-    const e = new Engine2('blockhead');
+  it('Blockhead has boom-bap pulse with a chopped harpsichord at peak', () => {
+    const e = new Engine2('blockhead', ORIGINAL_BAND);
     expect(e.getTempo()).toBeGreaterThanOrEqual(82);
     expect(e.getTempo()).toBeLessThanOrEqual(96);
-    const barSec = (60 / e.getTempo()) * 4;
-    e.advance(barSec * 17);
-    const pattern = e.getPattern();
-    expect(pattern).toMatch(/gm_epiano2/);
-    expect(pattern).toMatch(/gm_muted_trumpet/);
+    const pattern = e.renderAt(2, 0);
+    expect(pattern).toMatch(/gm_harpsichord/);
+    expect(pattern).toMatch(/gm_flute/);
     expect(pattern).toMatch(/\bbd\b/);
     // Boom-bap kick baseline: 1 + and-of-2 + 3 (pattern 'bd ~ ~ bd bd ~ ~ ~')
     expect(pattern).toMatch(/bd ~ ~ bd bd ~ ~ ~/);
   });
 
   it('Flim is drumless, slow, and uses music box / celesta', () => {
-    const e = new Engine2('flim');
+    const e = new Engine2('flim', ORIGINAL_BAND);
     expect(e.getTempo()).toBeLessThan(80);
     expect(e.getTempo()).toBeGreaterThanOrEqual(66);
     const barSec = (60 / e.getTempo()) * 4;
@@ -216,13 +210,11 @@ describe('engine2', () => {
   });
 
   it('Xtal uses modal (mixolydian/lydian/major) + drums at peak', () => {
-    const e = new Engine2('xtal');
+    const e = new Engine2('xtal', ORIGINAL_BAND);
     expect(e.getTempo()).toBeGreaterThanOrEqual(100);
     expect(e.getTempo()).toBeLessThanOrEqual(118);
     expect(['mixolydian', 'lydian', 'major']).toContain(e.getKey().scaleType);
-    const barSec = (60 / e.getTempo()) * 4;
-    e.advance(barSec * 17);
-    const pattern = e.getPattern();
+    const pattern = e.renderAt(2, 0);
     expect(pattern).toMatch(/\bbd\b/);
     expect(pattern).toContain('gm_voice_oohs');
     expect(pattern).toContain('gm_glockenspiel');
@@ -232,9 +224,7 @@ describe('engine2', () => {
     const e = new Engine2('syro');
     expect(e.getTempo()).toBeGreaterThanOrEqual(118);
     expect(e.getTempo()).toBeLessThanOrEqual(140);
-    const barSec = (60 / e.getTempo()) * 4;
-    e.advance(barSec * 14);  // syro intro is 4 bars, build 8 → 12 bars; +2 to enter peak
-    const pattern = e.getPattern();
+    const pattern = e.renderAt(2, 0);
     expect(pattern).toMatch(/\bbd\b/);
     expect(pattern).toMatch(/\bsd\b/);
     expect(pattern).toMatch(/\bcp\b/);  // clap — fourth drum voice
@@ -246,16 +236,17 @@ describe('engine2', () => {
 
   describe('voice leading', () => {
     it('sustains common tones and moves the remaining voices by step through ii–V–I–vi', async () => {
-      const engine = new Engine2('lofi', 1);
+      const engine = new Engine2('lofi', 0);
       engine.setRoot('C');
-      const pattern: Pattern = await evalPattern(engine.renderAt(2, 0));
+      expect(engine.getPiece().sections[2].phrases[2].chordDegrees).toEqual([1, 4, 0, 5]);
+      const pattern: Pattern = await evalPattern(engine.renderAt(2, 2));
       const keys = pattern.queryArc(0, 4).filter(h => h.hasOnset() && h.context.tags?.includes('chord'));
       const chords = [0, 1, 2, 3].map(bar =>
         keys.filter(h => Number(h.whole.begin) === bar).map(h => h.value.note).sort());
       // Check the actual attacks in the renderer, including the octaves.
       expect(chords).toEqual([
-        ['A3', 'C4', 'D4', 'F4'], ['G3', 'B3', 'D4', 'F4'],
-        ['G3', 'B3', 'C4', 'E4'], ['G3', 'A3', 'C4', 'E4'],
+        ['D3', 'F3', 'A3', 'C4'], ['D3', 'F3', 'G3', 'B3'],
+        ['C3', 'E3', 'G3', 'B3'], ['C3', 'E3', 'G3', 'A3'],
       ].map(chord => chord.sort()));
     });
   });
@@ -350,40 +341,32 @@ describe('engine2', () => {
 
   describe('arp and pad voices', () => {
     it('Trance peak includes the iconic chiff arp running 16ths', () => {
-      const e = new Engine2('trance');
-      const barSec = (60 / e.getTempo()) * 4;
-      e.advance(barSec * 17);  // into peak
-      const pattern = e.getPattern();
+      const e = new Engine2('trance', ORIGINAL_BAND);
+      const pattern = e.renderAt(2, 0);
       expect(pattern).toMatch(/\.lpdecay\(0\.14\)/);   // pluckArp preset
     });
 
     it('Plantasia peak includes the warm Moog-era arp', () => {
-      const e = new Engine2('plantasia');
-      const barSec = (60 / e.getTempo()) * 4;
-      e.advance(barSec * 17);  // intro 8 + build 8 = 16; +1 puts us in peak
-      const pattern = e.getPattern();
+      const e = new Engine2('plantasia', ORIGINAL_BAND);
+      const pattern = e.renderAt(2, 0);
       expect(pattern).toContain('.sound("square")');
       expect(pattern).toContain('.lpattack(0.018)');
     });
 
-    it('Disco peak has both pad strings AND synth arp under the brass', () => {
-      const e = new Engine2('disco');
-      const barSec = (60 / e.getTempo()) * 4;
-      e.advance(barSec * 13);  // intro 4 + build 8 = 12; +1 puts us in peak
-      const pattern = e.getPattern();
+    it('Disco peak has both pad strings AND rhythm guitar under the brass', () => {
+      const e = new Engine2('disco', ORIGINAL_BAND);
+      const pattern = e.renderAt(2, 0);
       expect(pattern).toMatch(/gm_string_ensemble_2/);  // pad
-      expect(pattern).toMatch(/\.lpdecay\(0\.14\)/);      // arp (pluckArp preset)
+      expect(pattern).toMatch(/gm_electric_guitar_clean/);  // arp
       expect(pattern).toMatch(/gm_brass_section/);      // chord still there
     });
 
-    it('Blockhead peak has atmospheric pad alongside the Rhodes', () => {
-      const e = new Engine2('blockhead');
-      const barSec = (60 / e.getTempo()) * 4;
-      e.advance(barSec * 17);
-      const pattern = e.getPattern();
-      expect(pattern).toContain('.sound("supersaw")');
+    it('Blockhead peak has a choir pad alongside the harpsichord', () => {
+      const e = new Engine2('blockhead', ORIGINAL_BAND);
+      const pattern = e.renderAt(2, 0);
+      expect(pattern).toMatch(/gm_choir_aahs/);
       expect(pattern).toContain(".tag('pad')");
-      expect(pattern).toMatch(/gm_epiano2/);    // chord (Rhodes) still present
+      expect(pattern).toMatch(/gm_harpsichord/);    // chord still present
     });
 
     it('Ambient never spawns drums, arp, or lead — sparse by design', () => {
@@ -401,20 +384,11 @@ describe('engine2', () => {
 
   describe('dynamics arc', () => {
     it('peak section gain is greater than intro gain for the same instrument', () => {
-      const e = new Engine2('lofi');
-      // Get intro pattern
-      const introPattern = e.getPattern();
-      const introBassGain = parseFloat(
-        introPattern.match(/gm_acoustic_bass[\s\S]*?\.gain\(([\d.]+)\)/)?.[1] ?? '0',
-      );
-      // Skip to peak
-      const barSec = (60 / e.getTempo()) * 4;
-      e.advance(barSec * 17);
-      const peakPattern = e.getPattern();
-      const peakBassGain = parseFloat(
-        peakPattern.match(/gm_acoustic_bass[\s\S]*?\.gain\(([\d.]+)\)/)?.[1] ?? '0',
-      );
-      expect(peakBassGain).toBeGreaterThan(introBassGain);
+      const e = new Engine2('lofi', ORIGINAL_BAND);
+      const gain = (section: number) =>
+        parseFloat(e.renderAt(section, 0).match(/gm_epiano1[\s\S]*?\.gain\("?([\d.]+)/)![1]);
+      expect(gain(0)).toBeGreaterThan(0);
+      expect(gain(2)).toBeGreaterThan(gain(0));
     });
   });
 });
