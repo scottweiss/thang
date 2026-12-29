@@ -3,7 +3,6 @@ import type { Tune, TuneNote } from '../engine2/types';
 import type { Frame } from '../listen/pitch';
 
 export const ROWS = HIGH_STEP - LOW_STEP + 1;
-const INK = '#f6f4ef';
 
 export interface RollActions {
   /** Step, or null when the finger lifts. */
@@ -22,7 +21,9 @@ interface Drag {
 }
 
 export interface RollScene {
-  accent: string;
+  ink: string;
+  face: string;
+  wall: string;
   /** Steps that belong to the chord of the moment. */
   chord: ReadonlySet<number>;
   /** What the band makes of the hook right now, and where it is, in sixteenths. */
@@ -41,7 +42,7 @@ export class Roll {
   private drag?: Drag;
   private hover?: { at: number; step: number };
   private cursor = { at: 0, step: 4 };
-  private scene: RollScene = { accent: '#ff8556', chord: new Set() };
+  private scene: RollScene = { ink: '#000000', face: '#000000', wall: '#ffffff', chord: new Set() };
   private frames?: readonly Frame[];
   private center = 60;
   private revealed = -Infinity;
@@ -244,15 +245,16 @@ export class Roll {
     const y = (step: number) => (HIGH_STEP - step) * row;
     ctx.clearRect(0, 0, w, h);
     for (let step = LOW_STEP; step <= HIGH_STEP; step++) {
-      const home = step % 7 === 0;
-      ctx.globalAlpha = scene.chord.has(step) ? 0.11 : home ? 0.05 : 0.018;
-      ctx.fillStyle = scene.chord.has(step) ? scene.accent : INK;
-      ctx.fillRect(0, y(step) + 0.5, w, row - 1);
+      ctx.globalAlpha = scene.chord.has(step) ? 0.2 : 0.09;
+      ctx.fillStyle = scene.ink;
+      ctx.fillRect(0, y(step) + 1, w, row - 2);
     }
-    ctx.fillStyle = INK;
+    // Beats are cut out of the rows, like the slits in the letters.
+    const dot = 1 / Math.max(1, devicePixelRatio);
     for (let i = 1; i < HOOK_STEPS; i++) {
-      ctx.globalAlpha = i % 16 === 0 ? 0.3 : i % 4 === 0 ? 0.11 : 0.035;
-      ctx.fillRect(Math.round(i * cell) - 0.5, 0, 1, h);
+      const wide = i % 16 === 0 ? 5 : i % 4 === 0 ? 2 : Math.max(0.5, dot);
+      // Half a dot of a hairline is nothing at all.
+      ctx.clearRect(Math.round((i * cell - wide / 2) / dot) * dot, 0, wide, h);
     }
     ctx.globalAlpha = 1;
 
@@ -261,8 +263,8 @@ export class Roll {
     if (tune && position !== undefined && !this.drag && !this.frames) {
       // The band's current version of the tune, behind the original.
       const from = position < HOOK_STEPS ? 0 : HOOK_STEPS;
-      ctx.strokeStyle = scene.accent;
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = scene.ink;
+      ctx.lineWidth = 1.5;
       for (const [line, alpha] of [[tune.lead, 0.75], [tune.answer, 0.45]] as const) {
         for (const n of line) {
           const left = Math.max(n.at, from) - from;
@@ -273,15 +275,15 @@ export class Roll {
           ctx.stroke();
         }
       }
-      ctx.globalAlpha = 0.75;
-      ctx.fillStyle = INK;
-      ctx.fillRect((position - from) * cell - 0.75, 0, 1.5, h);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = scene.ink;
+      ctx.fillRect((position - from) * cell - 1, 0, 2, h);
       ctx.globalAlpha = 1;
     }
 
     if (this.hover && !this.drag && !this.frames && !this.noteAt(this.hover.at, this.hover.step)) {
-      ctx.globalAlpha = 0.22;
-      ctx.fillStyle = scene.accent;
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = scene.ink;
       this.pill(this.hover.at * cell + 1, y(this.hover.step) + 1.5, Math.min(2, HOOK_STEPS - this.hover.at) * cell - 2, row - 3);
       ctx.fill();
       ctx.globalAlpha = 1;
@@ -296,22 +298,21 @@ export class Roll {
       const active = held && n.at === held.at && n.step === held.step;
       const tall = (row - 3) * swell;
       ctx.globalAlpha = age;
-      ctx.fillStyle = scene.accent;
+      ctx.fillStyle = active ? scene.face : scene.ink;
       this.pill(n.at * cell + 1, y(n.step) + (row - tall) / 2, Math.max(3, n.len * cell - 2), tall);
       ctx.fill();
-      if (active) { ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke(); }
       // A grip, so it is clear that the end can be dragged.
       if (n.len * cell > 16) {
-        ctx.fillStyle = '#15131577';
-        ctx.fillRect((n.at + n.len) * cell - 6, y(n.step) + row * 0.32, 1.5, row * 0.36);
+        ctx.fillStyle = scene.wall;
+        ctx.fillRect((n.at + n.len) * cell - 7, y(n.step) + row * 0.28, 2, row * 0.44);
       }
     });
     ctx.globalAlpha = 1;
 
     if (this.frames) this.drawVoice(this.frames, row, 1);
     if (document.activeElement === this.element && this.element.matches(':focus-visible')) {
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = scene.ink;
+      ctx.lineWidth = 3;
       ctx.strokeRect(this.cursor.at * cell + 1, y(this.cursor.step) + 1, cell - 2, row - 2);
     }
   }
@@ -336,7 +337,7 @@ export class Roll {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.lineCap = ctx.lineJoin = 'round';
-    for (const [width, tint, strength] of [[9, scene.accent, 0.2], [3, scene.accent, 1]] as const) {
+    for (const [width, strength] of [[13, 0.2], [5, 1]] as const) {
       ctx.beginPath();
       let last: Frame | undefined;
       for (const f of heard) {
@@ -346,7 +347,7 @@ export class Roll {
         last = f;
       }
       ctx.globalAlpha = alpha * strength;
-      ctx.strokeStyle = tint;
+      ctx.strokeStyle = scene.ink;
       ctx.lineWidth = width;
       ctx.stroke();
     }
@@ -354,9 +355,9 @@ export class Roll {
     const head = heard[heard.length - 1];
     if (now.time - head.time < 0.12) {
       ctx.globalAlpha = 1;
-      ctx.fillStyle = INK;
+      ctx.fillStyle = scene.ink;
       ctx.beginPath();
-      ctx.arc(x(head.time), y(head.midi), 4.5, 0, Math.PI * 2);
+      ctx.arc(x(head.time), y(head.midi), 8, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

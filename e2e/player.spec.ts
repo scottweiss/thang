@@ -2,14 +2,16 @@ import { test, expect, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 import type { Engine2Runtime } from '../src/engine2/runtime';
+import type { NoteEvent } from '../src/strudel/rack';
 
 declare global {
   interface Window {
     thang: {
       runtime: Engine2Runtime;
       getMasterAnalyser(): AnalyserNode | null;
-      getSceneAnalyser(): AnalyserNode | null;
+      onNote(listener: (note: NoteEvent) => void): void;
       nowCycle(): number;
+      heardSeconds(): number;
     };
   }
 }
@@ -409,7 +411,8 @@ test('the score cues four bars, varies only those bars and restores undo and sav
 test('keyboard navigation and rapid changes do not steal the transport', async ({ page }) => {
   await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
-  await expect(page.locator('#modalTitle')).toHaveText('Keyboard shortcuts');
+  await expect(page.locator('#modalTitle')).toHaveText('How to play');
+  await expect(page.locator('#modalContent')).toContainText('Keyboard shortcuts');
   await page.keyboard.press('Escape');
   await page.locator('#moodTab').focus();
   await page.keyboard.press('ArrowRight');

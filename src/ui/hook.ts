@@ -8,7 +8,7 @@ import { PitchTracker, type Frame } from '../listen/pitch';
 import { quantize, transcribe, type SungNote } from '../listen/transcribe';
 import { nowCycle } from '../strudel/bridge';
 import { getScaleNotes, noteIndex } from '../theory/scales';
-import type { Notify } from './dialogs';
+import type { Notify, Undo } from './dialogs';
 import { byId, icon } from './icons';
 import { Keys } from './keys';
 import { MOODS } from './moods';
@@ -21,12 +21,18 @@ const MOVES: Record<Development, string> = {
 /** Long enough to breathe between two halves of a tune. */
 const SILENCE = 1.4;
 const LONGEST = 15;
+const within = (x: number, low: number) => Math.max(low, Math.min(1, x));
 
 /** A tiny piano roll. Phrases share one range so their shapes compare. */
 export function thumbnail(lines: readonly (readonly TuneNote[])[], steps: number, low = LOW_STEP - 2, high = HIGH_STEP + 2): string {
   const rects = lines.map((notes, i) => notes.map(({ at, len, step }) =>
     `<rect x="${at + 0.15}" y="${high - step}" width="${len - 0.3}" height="1.5" rx=".5"${i ? ' opacity=".55"' : ''}/>`).join('')).join('');
   return `<svg viewBox="0 0 ${steps} ${high - low + 1}" preserveAspectRatio="none" fill="currentColor" aria-hidden="true">${rects}</svg>`;
+}
+
+interface Before {
+  hook?: Hook;
+  root?: NoteName;
 }
 
 /** Everything about the listener's own tune: hear it, write it, and see what
@@ -40,7 +46,8 @@ export class HookPanel {
   private sections?: ReturnType<Engine2Runtime['sections']>;
   private active?: HTMLElement;
   private frame?: number;
-  private past: { hook?: Hook; root?: NoteName }[] = [];
+  /** What the hook was before each change, and the key if that changed too. */
+  private past: Before[] = [];
   private writing = false;
 
   /** Humming. */
@@ -52,14 +59,16 @@ export class HookPanel {
   /** Tells an answer that arrives late which take it belongs to. */
   private turn = 0;
 
-  constructor(private panel: HTMLElement, private runtime: Engine2Runtime, private changed: () => void, private notify: Notify) {
+  /** `sung` hears what the microphone hears: how loud, 0 to 1, and how high, -1 to 1. */
+  constructor(private panel: HTMLElement, private runtime: Engine2Runtime, private changed: () => void, private notify: Notify,
+    private remember: (undo: Undo) => void, private sung: (voice?: { level: number; pitch: number }) => void) {
     panel.innerHTML = `
       <div class="hook-bar">
-        <button id="humBtn" class="primary">${icon('Mic', 17)}<span>Hum a tune</span></button>
-        <button id="recordBtn" class="secondary">${icon('CircleDot', 17)}<span>Play it in</span></button>
+        <button id="humBtn" class="key"></button>
+        <button id="recordBtn" class="slab">${icon('Record', 17)}<span>Play it in</span></button>
         <p id="hookStatus" role="status"></p>
-        <button id="midiBtn" class="link-btn" hidden>${icon('Usb', 16)}<span>Connect MIDI</span></button>
-        <button id="clearHook" class="link-btn">${icon('Trash2', 15)}<span>Clear</span></button>
+        <button id="midiBtn" class="slab" hidden>${icon('Plug', 16)}<span>Connect MIDI</span></button>
+        <button id="clearHook" class="slab">${icon('Trash', 15)}<span>Clear</span></button>
       </div>
       <div class="hook-body">
         <div class="hook-editor">
@@ -90,7 +99,8 @@ export class HookPanel {
       },
       stepOf: midi => this.stepOf(midi),
     });
-    byId('humBtn').onclick = () => this.busy === 'hum' ? this.finishHum() : void this.hum();
+    this.label();
+    byId('humBtn').onclick = () => this.toggleHum();
     byId('recordBtn').onclick = () => this.busy === 'play' ? this.finishPlay() : void this.playIn();
     byId('clearHook').onclick = () => this.write([], { say: 'Hook cleared' });
     const midi = byId('midiBtn');
@@ -110,11 +120,6 @@ export class HookPanel {
       const target = (event.target as Element).closest<HTMLElement>('[data-phrase]');
       if (target) runtime.seek(Number(target.dataset.part), Number(target.dataset.phrase));
     });
-    panel.addEventListener('keydown', event => {
-      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== 'z') return;
-      event.preventDefault();
-      this.undo();
-    });
   }
 
   /** Offer a key to the instrument before it counts as a shortcut. */
@@ -124,7 +129,17 @@ export class HookPanel {
       this.cancel();
       return true;
     }
+    if (event.key.toLowerCase() === 'h' && this.busy === 'hum') {
+      // It may still be down from the start.
+      if (!event.repeat) this.finishHum();
+      return true;
+    }
     return this.keys.key(event);
+  }
+
+  toggleHum(): void {
+    if (this.busy === 'hum') this.finishHum();
+    else void this.hum();
   }
 
   invent(): void {
@@ -158,14 +173,20 @@ export class HookPanel {
     this.hook = this.runtime.hook();
     this.roll.set(this.hook, reveal);
     this.changed();
-    if (say) this.notify(say, () => this.undo());
+    const undo = () => this.undo(before);
+    if (say) this.notify(say, undo);
+    else this.remember(undo);
   }
 
-  private undo(): void {
-    const last = this.past.pop();
-    if (!last || this.busy) return;
-    this.apply(last.hook, { root: last.root });
+  /** Go back to before a change. Whatever was drawn since then goes with it. */
+  private undo(step: Before): boolean | void {
+    const at = this.past.indexOf(step);
+    if (at < 0) return false;
+    // That has to wait for the end of a recording.
+    if (this.busy) return this.remember(() => this.undo(step));
+    this.apply(step.hook, { root: this.past.splice(at).find(({ root }) => root)?.root });
     this.changed();
+    return true;
   }
 
   private apply(hook: Hook | undefined, options: { root?: NoteName; cue?: boolean }): void {
@@ -179,6 +200,13 @@ export class HookPanel {
   private say(text: string): void {
     const status = byId('hookStatus');
     if (status.textContent !== text) status.textContent = text;
+  }
+
+  /** For whoever hums, who may be looking at the band and not at this panel. */
+  private tell(text: string): void {
+    this.say(text);
+    const { top, bottom } = byId('hookStatus').getBoundingClientRect();
+    if (top < 0 || bottom > innerHeight - 60) this.notify(text);
   }
 
   // Humming
@@ -201,7 +229,7 @@ export class HookPanel {
       this.microphone = microphone;
       tracker = new PitchTracker(microphone.sampleRate);
       for (const samples of waiting) this.hear(tracker, samples);
-      this.say('Listening. Hum two bars, then stop.');
+      this.tell('Listening. Hum two bars, then stop.');
       this.roll.trace(this.frames);
       this.wake();
     } catch (error) {
@@ -210,7 +238,7 @@ export class HookPanel {
       // Play or Stop got there first. That needs no explanation.
       if (error instanceof DOMException && error.name === 'AbortError') return;
       const name = error instanceof DOMException ? error.name : '';
-      this.say(name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site, or use the keys.'
+      this.tell(name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site, or use the keys.'
         : name === 'NotFoundError' ? 'No microphone found. Use the keys, or draw the tune.'
         : 'The microphone could not start. Use the keys, or draw the tune.');
     }
@@ -220,7 +248,9 @@ export class HookPanel {
     this.frames.push(...tracker.push(samples));
     const now = this.frames[this.frames.length - 1]?.time ?? 0;
     const heard = this.frames.filter(f => f.clarity > 0.8 && f.level > -52);
-    const last = heard[heard.length - 1]?.time ?? 0;
+    const tone = heard[heard.length - 1], last = tone?.time ?? 0;
+    const middle = heard.reduce((sum, f) => sum + f.midi, 0) / heard.length;
+    this.sung(tone && now - last < 0.12 ? { level: within((tone.level + 52) / 32, 0), pitch: within((tone.midi - middle) / 6, -1) } : undefined);
     if ((heard.length > 40 && now - last > SILENCE) || now > LONGEST) this.finishHum();
   }
 
@@ -230,7 +260,7 @@ export class HookPanel {
     this.end();
     const result = frames.length ? transcribe(frames, scaleType, root) : null;
     if (!result) {
-      this.say(frames.some(f => f.level > -50) ? 'I could not make out a tune. Try one clear line, on "da" or "mm".'
+      this.tell(frames.some(f => f.level > -50) ? 'I could not make out a tune. Try one clear line, on "da" or "mm".'
         : 'I could not hear anything. Move closer to the microphone and try again.');
       return;
     }
@@ -269,10 +299,12 @@ export class HookPanel {
     this.wake();
   }
 
-  private strike(id: string, step: number): void {
+  /** A note played by hand, on any instrument. Counts while someone plays in.
+   * `late` is how many milliseconds ago it was meant. */
+  strike(id: string, step: number, late = 0): void {
     const { capture } = this;
     if (!capture) return;
-    const start = capture.clock();
+    const start = capture.clock() - late / 1000 * (capture.along ? this.runtime.snapshot().tempo / 15 : 1);
     if (capture.along && capture.bar === undefined) {
       const origin = this.runtime.phraseStart() * 16;
       // A note just ahead of the bar line belongs to the bar.
@@ -284,7 +316,7 @@ export class HookPanel {
     capture.notes.set(id, { start, end: start, midi: step });
   }
 
-  private lift(id: string, end = this.capture?.clock() ?? 0): void {
+  lift(id: string, end = this.capture?.clock() ?? 0): void {
     const note = this.capture?.notes.get(id);
     if (!note) return;
     this.capture!.notes.delete(id);
@@ -307,7 +339,10 @@ export class HookPanel {
     const { capture } = this;
     if (!capture) return this.end();
     for (const id of [...capture.notes.keys()]) this.lift(id);
-    const { done, bar } = capture;
+    const { bar } = capture;
+    // One voice: of two keys that go down together, the later one counts.
+    const done = capture.done.sort((a, b) => a.start - b.start)
+      .filter(({ start }, i, all) => i === all.length - 1 || all[i + 1].start - start > 0.03);
     this.end();
     const placed = bar === undefined ? quantize(done.slice(0, HOOK_STEPS))
       : done.map(({ start, end, midi }) => {
@@ -336,22 +371,37 @@ export class HookPanel {
     this.microphone?.close();
     this.microphone = undefined;
     this.capture = undefined;
+    this.sung();
     this.roll.trace();
     this.runtime.endListening();
     this.controls();
   }
 
+  /** The button in here, and the one next to Play. */
+  private label(): void {
+    const on = this.busy === 'hum';
+    const here = byId('humBtn'), there = byId('humNow');
+    here.innerHTML = on ? `${icon('Stop', 17)}<span>Done</span>` : `${icon('Microphone', 17)}<span>Hum a tune</span>`;
+    there.innerHTML = on ? `${icon('Stop', 21)}<span>Stop</span>` : `${icon('Microphone', 21)}<span>Hum</span>`;
+    there.setAttribute('aria-label', on ? 'Stop' : 'Hum');
+    there.title = on ? 'That was the tune (H)' : 'Hum a tune and the whole band plays it (H)';
+    for (const button of [here, there]) button.classList.toggle('live', on);
+  }
+
   private controls(): void {
     const { busy } = this;
-    const hum = byId<HTMLButtonElement>('humBtn');
-    if (busy) byId('roll').scrollIntoView({ block: 'nearest' });
     const play = byId<HTMLButtonElement>('recordBtn');
-    hum.innerHTML = busy === 'hum' ? `${icon('Square', 14, true)}<span>Done</span>` : `${icon('Mic', 17)}<span>Hum a tune</span>`;
-    play.innerHTML = busy === 'play' ? `${icon('Square', 14, true)}<span>Done</span>` : `${icon('CircleDot', 17)}<span>Play it in</span>`;
-    hum.classList.toggle('live', busy === 'hum');
+    // Whoever hums wants to see the band listen. Whoever plays needs the keys,
+    // and the way out above them.
+    if (busy === 'hum') scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    else if (busy) for (const part of [byId('roll'), play]) part.scrollIntoView({ block: 'nearest' });
+    this.label();
+    play.innerHTML = busy === 'play' ? `${icon('Stop', 17)}<span>Done</span>` : `${icon('Record', 17)}<span>Play it in</span>`;
     play.classList.toggle('live', busy === 'play');
     this.panel.classList.toggle('busy', !!busy);
-    byId('clearHook').hidden = !this.hook || !!busy;
+    const clear = byId('clearHook');
+    if (clear === document.activeElement && !this.hook) byId('roll').focus({ preventScroll: true });
+    clear.hidden = !this.hook || !!busy;
     byId('rollEmpty').hidden = !!this.hook || !!busy;
     if (!busy) {
       this.say(this.hook ? 'The band is built around this. It follows you into every mood.'
@@ -365,7 +415,8 @@ export class HookPanel {
     const { state } = this;
     if (!state) return;
     const tune = this.sections?.[state.sectionIndex]?.phrases[state.phraseIndex]?.tune;
-    this.roll.show({ accent: MOODS[state.mood].accent, chord: this.chord, tune, position });
+    const { ink, face, wall } = MOODS[state.mood];
+    this.roll.show({ ink, face, wall, chord: this.chord, tune, position });
     const playing = tune && position !== undefined
       ? [...tune.lead, ...tune.answer].find(n => position >= n.at && position < n.at + n.len)?.step : undefined;
     this.keys.light(playing);
@@ -395,8 +446,6 @@ export class HookPanel {
     const { status } = state;
     if (this.busy && status !== previous?.status && (this.capture?.along ? status !== 'playing'
       : status === 'loading' || status === 'playing' || (this.microphone && status !== 'listening'))) this.end();
-    if (this.panel.hidden) return;
-    const sections = this.runtime.sections();
     const hook = this.runtime.hook();
     if (hook !== this.hook) {
       // Another take brings its own history.
@@ -405,6 +454,8 @@ export class HookPanel {
       this.hook = hook;
       this.roll.set(hook);
     }
+    if (this.panel.hidden) return;
+    const sections = this.runtime.sections();
     const key = state.key.root !== previous?.key.root || state.key.scaleType !== previous?.key.scaleType;
     if (sections !== this.sections || !byId('hookMap').firstChild) {
       this.sections = sections;
@@ -436,7 +487,10 @@ export class HookPanel {
   private map(): void {
     const map = byId('hookMap');
     this.active = undefined;
+    // This comes while someone may be on one of the phrases.
+    const held = map.contains(document.activeElement) && (document.activeElement as HTMLElement).dataset;
     if (!this.hook) {
+      if (held) byId('roll').focus({ preventScroll: true });
       map.innerHTML = `<div class="hook-intro"><h3>Make it about your tune</h3>
         <p>First a hint, then the whole thing at the Peak. After that the band shifts it, answers it, takes it apart and brings it home,
           with chords chosen to fit.</p>
@@ -449,10 +503,11 @@ export class HookPanel {
     const range = [Math.min(...steps) - slack, Math.max(...steps) + slack] as const;
     map.innerHTML = this.sections!.map((section, i) => {
       const title = section.type[0].toUpperCase() + section.type.slice(1);
-      const phrases = section.phrases.map(({ tune }, j) => tune ? `<button class="move" data-part="${i}" data-phrase="${j}" aria-pressed="false"
+      const phrases = section.phrases.map(({ tune }, j) => tune ? `<button class="slab move" data-part="${i}" data-phrase="${j}" aria-pressed="false"
           aria-label="${title} phrase ${j + 1}, ${MOVES[tune.kind].toLowerCase()}">
           ${thumbnail([tune.lead, tune.answer], 64, ...range)}<span>${MOVES[tune.kind]}</span></button>` : '').join('');
       return `<div class="map-row"><h3>${title}</h3><div>${phrases}</div></div>`;
     }).join('');
+    if (held) (map.querySelector<HTMLElement>(`[data-part="${held.part}"][data-phrase="${held.phrase}"]`) ?? byId('roll')).focus({ preventScroll: true });
   }
 }

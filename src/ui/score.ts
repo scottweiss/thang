@@ -34,17 +34,16 @@ export class Score {
           const start = bar;
           bar += phrase.bars;
           const notes = chords.map((chord, n) => `<span>${chord === chords[n - 1] ? '–' : chord}</span>`).join('');
-          return `<button class="phrase${changed ? ' edited' : ''}" id="phrase-${i}-${j}" data-part="${i}" data-phrase="${j}"
+          return `<button class="slab phrase${changed ? ' edited' : ''}" id="phrase-${i}-${j}" data-part="${i}" data-phrase="${j}"
             aria-label="${title} phrase ${j + 1}, bars ${start} to ${bar - 1}, ${chords.join(', ')}${changed ? ', varied' : ''}"
             aria-pressed="false">
-            <small>${String(start).padStart(2, '0')}</small>${notes}
+            <small>${start}</small>${notes}
           </button>`;
         }).join('');
-        return `<div class="score-row"><h3>${title}</h3><div class="phrase-grid">${phrases}</div></div>`;
+        return `<div class="score-part" style="--bars:${section.shape.bars}"><h3>${title}</h3><div>${phrases}</div></div>`;
       }).join('');
-      this.panel.innerHTML = `${rows}<div class="score-footer">
-        <span>Pass ${state.generation + 1} · ${bar - 1} bars</span>
-        <small>Select four bars to cue them. Variations last for this pass.</small></div>`;
+      this.panel.innerHTML = `<div class="score-sheet">${rows}</div><div class="panel-foot score-footer">
+        <p>Pass ${state.generation + 1}, ${bar - 1} bars. Select four bars to cue them. Variations last for this pass.</p></div>`;
       if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
     }
     const id = `phrase-${state.sectionIndex}-${state.phraseIndex}`;

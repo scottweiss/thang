@@ -1,92 +1,79 @@
+import type { Role } from '../engine2/types';
 import type { Mood } from '../types';
 import { ENGINE2_MOODS } from '../engine2/engine';
 
+/** Each mood is a room painted in one color, with its name standing in it. */
 export interface MoodArt {
   name: string;
-  accent: string;
-  sky: string;
-  haze: string;
-  sun: string;
-  glow: string;
-  line: string;
-  shadow: string;
-}
-
-function art(name: string, accent: string, sky: string, haze: string, sun: string, glow: string, line: string, shadow: string): MoodArt {
-  return { name, accent, sky, haze, sun, glow, line, shadow };
+  /** The name on two lines, for a stage that is taller than it is wide. */
+  lines: [string, string];
+  /** Who stands on the button: the part, and which one of its kind. */
+  star: [Role, number];
+  wall: string;
+  /** Text and controls on the wall. */
+  ink: string;
+  /** The front of the letters, the part that has been played, and the top
+   * that the band stands on. */
+  face: string;
+  done: string;
+  top: string;
+  /** Text on the front of a letter. */
+  on: string;
+  /** Inside a mouth. */
+  gum: string;
+  /** Clay for the band. */
+  clay: string[];
 }
 
 export const MOODS: Record<Mood, MoodArt> = {
-  downtempo: art('Downtempo', '#ff8556', '#1d1929', '#bf4839', '#fff1bd', '#ff6633', '#ffa25f', '#af67b4'),
-  plantasia: art('Plantasia', '#a6dc6d', '#0e2626', '#3f9569', '#ffefab', '#f0ae4a', '#c7e95d', '#3dd3a1'),
-  trance:    art('Trance', '#af91ff', '#1a1539', '#6f49bc', '#fff0ff', '#fe6fe5', '#e591ff', '#698bff'),
-  ambient:   art('Ambient', '#80c8ff', '#0d2039', '#315f9b', '#fbf8e9', '#a4e5fd', '#81daff', '#8895eb'),
-  lofi:      art('Lo-fi', '#eeb768', '#2a1926', '#a9505f', '#fff4d6', '#ffa265', '#ffce82', '#da8298'),
-  disco:     art('Disco', '#f28bc4', '#311632', '#bb3761', '#fff4bb', '#ff9b48', '#ff99a2', '#e364dc'),
-  avril:     art('Waltz', '#ffc5a3', '#2c202b', '#91504b', '#faf6dc', '#f7a276', '#ffe2b0', '#e79085'),
-  blockhead: art('Blockhead', '#ed916f', '#221b24', '#b4482a', '#ffe0b5', '#fe803b', '#f97450', '#dc9855'),
-  flim:      art('Music Box', '#92d7cf', '#102b36', '#408592', '#fffde2', '#9deec2', '#91f7e7', '#8498d5'),
-  xtal:      art('Dream Dub', '#93abff', '#151933', '#4b59a1', '#fff2ff', '#e7a2fb', '#84afff', '#d58afa'),
-  syro:      art('Acid Breaks', '#d1dc69', '#1c271e', '#708d3f', '#fffed2', '#d7f564', '#edf969', '#48bea2'),
-  dnb:       art('Drum & Bass', '#db90ff', '#201536', '#a5448b', '#ffe9dd', '#ff608d', '#ff8ae2', '#938aff'),
+  downtempo: { name: 'Downtempo', lines: ['Down', 'tempo'], star: ['bass', 2],
+    wall: '#f7a8b8', ink: '#3b0714', face: '#d7263d', done: '#9e0b2b', top: '#ff7f6e', on: '#ffffff', gum: '#3a0d1c',
+    clay: ['#2f4bd8', '#f2b32a', '#1f6b4a', '#fff1dc', '#6b2a5b', '#ff7a2f', '#8cc8f0'] },
+  plantasia: { name: 'Plantasia', lines: ['Plan', 'tasia'], star: ['arp', 10],
+    wall: '#cde37a', ink: '#10301b', face: '#1f6b3f', done: '#0b4527', top: '#5fb85a', on: '#f6ffd8', gum: '#3d0a10',
+    clay: ['#e8452c', '#ff9a2e', '#7a4fb0', '#f6a3c4', '#1c8c8c', '#fffbea', '#3a4fa8'] },
+  trance: { name: 'Trance', lines: ['Tra', 'nce'], star: ['lead', 2],
+    wall: '#3b1fd1', ink: '#ffffff', face: '#ff4fd0', done: '#ff86df', top: '#ffa9ef', on: '#2a0626', gum: '#31082b',
+    clay: ['#e8ff3a', '#ff7a2f', '#3ff0e0', '#ffffff', '#ff3355', '#b79bff', '#12d97a'] },
+  ambient: { name: 'Ambient', lines: ['Amb', 'ient'], star: ['pad', 5],
+    wall: '#cfe3ea', ink: '#17323f', face: '#7ba9bd', done: '#3c7c97', top: '#ffffff', on: '#0f2a35', gum: '#4a1c26',
+    clay: ['#f0a384', '#5f7f95', '#fffdf7', '#a79fe0', '#eec75c', '#5fb3a0', '#e07a6a'] },
+  lofi: { name: 'Lo-fi', lines: ['Lo-', 'fi'], star: ['chord', 9],
+    wall: '#e6a63a', ink: '#2f0d16', face: '#7a2438', done: '#4a0c20', top: '#c25154', on: '#fff1dc', gum: '#2a0c14',
+    clay: ['#2b7a78', '#fff1dc', '#d4472b', '#6c8ebf', '#f7c6cf', '#5f6b2c', '#4a2f5e'] },
+  disco: { name: 'Disco', lines: ['Dis', 'co'], star: ['pulse', 5],
+    wall: '#ff8f66', ink: '#3a0a00', face: '#ffdf45', done: '#fff0a0', top: '#fff7bd', on: '#3a0a00', gum: '#3a0718',
+    clay: ['#3a2bd8', '#ff9bd2', '#b0124b', '#ffffff', '#19c3b2', '#8a1fd1', '#ffc21a'] },
+  avril: { name: 'Waltz', lines: ['Wal', 'tz'], star: ['chord', 1],
+    wall: '#7a1730', ink: '#ffeae1', face: '#f5c4b6', done: '#ee8a74', top: '#fff0e9', on: '#5c0f22', gum: '#2c0712',
+    clay: ['#e8b23a', '#5e9c95', '#fff6ec', '#f08a7a', '#2f5fa8', '#c2a0d8', '#d94a3a'] },
+  blockhead: { name: 'Blockhead', lines: ['Block', 'head'], star: ['pulse', 11],
+    wall: '#cbc5b9', ink: '#1b1a1f', face: '#1e1d22', done: '#c2381a', top: '#6a6772', on: '#f4f0e6', gum: '#2a0a08',
+    clay: ['#ff5a1f', '#ffc21a', '#5da9e0', '#b8321e', '#ffffff', '#3e8e4e', '#e85a9b'] },
+  flim: { name: 'Music Box', lines: ['Music', 'Box'], star: ['color', 4],
+    wall: '#0e5c58', ink: '#fffdf2', face: '#ffe09a', done: '#f4b740', top: '#fff9e2', on: '#0b3a37', gum: '#2b0a18',
+    clay: ['#ff7a66', '#f4b4c6', '#2f3f9e', '#d89b2e', '#a9e3cf', '#fffaf0', '#b0413e'] },
+  xtal: { name: 'Dream Dub', lines: ['Dream', 'Dub'], star: ['pad', 6],
+    wall: '#1c1b45', ink: '#e9e7ff', face: '#7c74ff', done: '#a39dff', top: '#c0bbff', on: '#0f0c2c', gum: '#23062a',
+    clay: ['#58e0d8', '#ff8fc7', '#ffe66b', '#a04dff', '#ff8a5b', '#f4f1ff', '#3d6bff'] },
+  syro: { name: 'Acid Breaks', lines: ['Acid', 'Breaks'], star: ['color', 8],
+    wall: '#ddf22b', ink: '#1a1d00', face: '#161616', done: '#5b21c9', top: '#6b6e3c', on: '#ddf22b', gum: '#2c0610',
+    clay: ['#ff2e2e', '#2447ff', '#ff7bd5', '#ffffff', '#ff8a1f', '#9699a6', '#7a2be0'] },
+  dnb: { name: 'Drum & Bass', lines: ['Drum &', 'Bass'], star: ['bass', 9],
+    wall: '#141114', ink: '#fff4ee', face: '#ff2a1a', done: '#ff6a55', top: '#ff9580', on: '#1a0506', gum: '#33060a',
+    clay: ['#ffffff', '#ffd400', '#2d5bff', '#ff9bd2', '#19c37d', '#b9bdc7', '#ff8a1f'] },
 };
+
+/** The colors of a room, for a page or for a small part of one. */
+export function scheme(mood: Mood): string {
+  const { wall, ink, face, done, top, on } = MOODS[mood];
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(wall.slice(i, i + 2), 16));
+  // Slabs are a lighter shade of the wall. On a dark one, less is enough, and
+  // what is set into a slab gets darker, not lighter, to stay readable.
+  const dark = 0.3 * r + 0.59 * g + 0.11 * b < 110;
+  return Object.entries({ wall, ink, page: wall, print: ink, face, done, top, on, light: dark ? '20%' : '38%', deep: dark ? '#000' : ink })
+    .map(([name, value]) => `--${name}:${value}`).join(';');
+}
 
 export const SHORTCUTS = '1234567890qw';
 export const moodKey = (mood: Mood) => SHORTCUTS[ENGINE2_MOODS.indexOf(mood)]?.toUpperCase();
-
-function repeat(n: number, draw: (i: number) => string): string {
-  return Array.from({ length: n }, (_, i) => draw(i)).join('');
-}
-
-function rosette(n: number, rx: number, ry: number, offset = 0): string {
-  return repeat(n, i => `<ellipse cx="0" cy="${offset}" rx="${rx}" ry="${ry}" transform="rotate(${i * (offset ? 360 : 180) / n})"/>`);
-}
-
-/** A family of pen-plotter marks, one per instrument pad. */
-export function moodMark(mood: Mood): string {
-  let paths: string;
-  switch (mood) {
-    case 'downtempo':
-      paths = repeat(7, i => `<path d="M-25 ${4 * i - 8} C-14 ${4 * i - 29} -7 ${4 * i + 7} 3 ${4 * i - 11} S16 ${4 * i - 25} 25 ${4 * i - 17}"/>`);
-      break;
-    case 'trance':
-      paths = rosette(12, 10, 24);
-      break;
-    case 'ambient':
-      paths = repeat(8, i => `<ellipse cx="0" cy="${12 - 3.7 * i}" rx="${25 - Math.abs(3 - i) * 1.4}" ry="8.7"/>`);
-      break;
-    case 'lofi':
-      paths = repeat(7, i => `<path d="M${-23 + i * 3.35} 16 V1 a${23 - i * 3.35} ${23 - i * 3.35} 0 0 1 ${46 - i * 6.7} 0 V16"/>`);
-      break;
-    case 'disco':
-      paths = `<g transform="rotate(-25)"><circle r="22"/>${repeat(3, i => `<ellipse rx="${(i + 1) * 6.6}" ry="22"/>`)}${repeat(5, i => `<path d="M${-Math.sqrt(484 - (i - 2) ** 2 * 64)} ${(i - 2) * 8} h${2 * Math.sqrt(484 - (i - 2) ** 2 * 64)}"/>`)}</g>`;
-      break;
-    case 'plantasia':
-      paths = `<path d="M0 23V-5 M0 17 Q-17 17 -22 -1 Q-5 0 0 17 M0 9 Q16 12 23 -9 Q6 -9 0 9 M0 -4 Q-13 -12 -2 -26 Q10 -15 0 -4"/>` +
-        repeat(3, i => `<path d="M-22 -1 Q${-7 - i * 4} ${2 + i * 5} 0 17 M23 -9 Q${9 + i * 4} ${-5 + i * 4} 0 9 M-2 -26 Q${-6 + i * 6} -15 0 -4"/>`);
-      break;
-    case 'avril':
-      paths = repeat(10, i => `<ellipse cx="0" cy="-12" rx="5.7" ry="12.2" transform="rotate(${i * 36})"/>`);
-      break;
-    case 'blockhead':
-      paths = repeat(6, i => `<path d="M0 ${-23 + 4.55 * i} l21 11 -21 11 -21 -11 Z"/>`);
-      break;
-    case 'flim':
-      paths = repeat(5, i => `<path transform="translate(-5 3) scale(${1 - 0.16 * i})" d="M0 -22 Q1 -2 20 0 Q2 2 0 22 Q-2 1 -20 0 Q-2 -2 0 -22Z"/>`) +
-        '<path d="M15 -24 Q15 -14 24 -14 Q15 -13 15 -4 Q14 -13 6 -14 Q14 -14 15 -24Z" fill="currentColor"/>';
-      break;
-    case 'xtal':
-      paths = repeat(7, i => `<rect x="-16" y="-16" width="32" height="32" rx="2" transform="rotate(${45 + i * 8}) scale(${1 - i * 0.115})"/>`);
-      break;
-    case 'syro':
-      paths = repeat(9, i => `<ellipse cx="${(i - 4) * 3.25}" cy="0" rx="10" ry="22" transform="rotate(${32 * Math.sin(i * 0.7)})"/>`);
-      break;
-    case 'dnb':
-      paths = repeat(15, i => {
-        const h = 3 + 16 * (0.5 + 0.5 * Math.sin(0.85 * i - 1.25)) + (i % 2) * 4;
-        return `<path stroke-width="2" d="M${-24.5 + 3.5 * i} ${-h} v${2 * h}"/>`;
-      });
-      break;
-  }
-  return `<svg class="mood-mark" viewBox="-29 -29 58 58" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
-}

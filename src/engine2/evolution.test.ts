@@ -14,8 +14,10 @@ describe('endless playback', () => {
       const boundary = bars + pass * repeat;
       engine.syncToCycle(boundary - 0.01);
       const scheduled = engine.getScheduledCode();
+      const next = engine.getNextSection();
       engine.syncToCycle(boundary);
       expect(engine.getSectionType()).toBe('build');
+      expect(engine.getPiece().sections[1]).toBe(next);
       expect(engine.getKey()).toEqual(key);
       expect(engine.getTempo()).toBe(tempo);
       expect(engine.getPiece().voicing).toEqual(voicing);

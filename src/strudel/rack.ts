@@ -30,14 +30,18 @@ export function roleOf(hap: Hap): Role {
 /** A sounding note, for anything that wants to draw it. */
 export interface NoteEvent {
   role: Role;
+  /** The instrument, or the drum: bd, sd, hh and so on. */
+  sound: string;
   midi: number;
   /** Seconds on the audio clock. */
   time: number;
+  /** Infinite for as long as someone holds the key. */
   duration: number;
   live: boolean;
 }
 
 interface Held {
+  note?: NoteEvent;
   released?: number;
   fader?: GainNode;
   sound?: Sound;
@@ -68,8 +72,6 @@ export class AudioRack {
   readonly samples: SampleBank;
   readonly analyser: AnalyserNode;
   readonly recent?: RecentMix;
-  /** Follows the music itself. The other analyser follows the volume. */
-  readonly scene: AnalyserNode;
   onNote?: (note: NoteEvent) => void;
   private level: GainNode;
   private volume: GainNode;
@@ -78,6 +80,8 @@ export class AudioRack {
   private held = new Map<string, Held>();
   /** Voices of the outgoing music end here, even if they start later. */
   private cut = 0;
+  /** Its notes, as far as they are not over. */
+  private notes: NoteEvent[] = [];
 
   constructor(private ctx: BaseAudioContext, private web: Strudel, private worklets: boolean) {
     this.samples = new SampleBank(ctx);
@@ -92,8 +96,6 @@ export class AudioRack {
     this.volume = new GainNode(ctx, { gain: 0.8 });
     this.analyser = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0.68 });
     this.level = new GainNode(ctx, { gain: 1 });
-    this.scene = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0.68 });
-    limiter.connect(this.scene);
     gain.disconnect();
     gain.connect(this.level).connect(compressor).connect(trim).connect(limiter).connect(this.volume).connect(this.analyser).connect(ctx.destination);
     // Keep recent audio independent of monitor volume and offline rendering.
@@ -130,6 +132,9 @@ export class AudioRack {
    * Keep the drums tight and cut quickly for stop or a tempo change. */
   release(at = this.ctx.currentTime, legato = false): void {
     this.cut = at;
+    // Whoever watches them has to know that they are shorter now.
+    for (const note of this.notes) note.duration = Math.min(note.duration, Math.max(0, at - note.time));
+    this.notes = [];
     for (const [gain, role] of this.voices) {
       const tail = role === 'chord' || role === 'pad' ? 0.085 : 0.045;
       this.fade(gain, at, legato && role !== 'pulse' && role !== 'bass' ? tail : 0.009);
@@ -150,7 +155,10 @@ export class AudioRack {
     this.held.set(id, held);
     // Building the voice takes a moment. An onset in the past is discarded.
     const time = this.ctx.currentTime + 0.012;
-    if (typeof voice.note === 'number') this.onNote?.({ role, midi: voice.note, time, duration: 0.4, live: true });
+    if (typeof voice.note === 'number') {
+      held.note = { role, sound: String(voice.s), midi: voice.note, time, duration: Infinity, live: true };
+      this.onNote?.(held.note);
+    }
     const { s, ...controls } = voice;
     if (!this.worklets) delete controls.distort;
     await this.web.superdough({ ...controls, duration: 16, s: 'thang', soundName: s, role, live: id }, time, 16, cps, 0);
@@ -163,6 +171,7 @@ export class AudioRack {
     // A quick tap still deserves an audible note.
     const at = Math.max(this.ctx.currentTime, held.released ?? 0);
     held.released = at;
+    if (held.note) held.note.duration = Math.max(0, at - held.note.time);
     if (held.fader) this.finish(held);
   }
 
@@ -179,9 +188,12 @@ export class AudioRack {
     if (!this.worklets) delete voice.distort;
     if (!gainFor(this.mix, role)) delete voice.duckorbit;
     const onset = Math.max(0, time + (nudge ?? 0));
-    if (this.onNote && gainFor(this.mix, role)) {
+    if (this.onNote) {
       const midi = bank ? 0 : typeof controls.note === 'number' ? controls.note : this.web.noteToMidi(controls.note ?? 'c4');
-      this.onNote({ role, midi, time: onset, duration, live: false });
+      const note: NoteEvent = { role, sound: String(s), midi, time: onset, duration, live: false };
+      this.notes = this.notes.filter(other => other.time + other.duration > this.ctx.currentTime);
+      this.notes.push(note);
+      this.onNote(note);
     }
     await this.web.superdough(voice, onset, duration, cps, Number(hap.whole.begin));
   }

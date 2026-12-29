@@ -1,7 +1,7 @@
 /** A piece is generated once. Rendering, seeking and lookahead never draw
  * random numbers, so the same seed also works for sharing and export. */
 import type { Mood, NoteName, ScaleType, ChordQuality } from '../types';
-import type { Piece, Arrangement, Phrase, SectionType } from './types';
+import type { Piece, Arrangement, Phrase, Section, SectionType } from './types';
 import { composePass, composePiece, composeVariation } from './composition';
 export { ENGINE2_MOODS, SECTION_ORDER, hasEngine2 } from './composition';
 import { patchVoicing, type Patches } from './patches';
@@ -211,6 +211,13 @@ export class Engine2 {
     return { sectionIdx: next, phraseIdx: 0 };
   }
 
+  /** What the scheduler has been given to play after this phrase. */
+  getNextSection(): Section | undefined {
+    const { currentSectionIdx: s, currentPhraseIdx: p } = this.piece;
+    const n = this.nextPosition(s, p);
+    return (n.sectionIdx < s ? this.upcoming : this.piece)?.sections[n.sectionIdx];
+  }
+
   /** The intro plays once, then each trip through build → groove gets new
    * harmony, motifs, and rhythmic variations. Keep the same band and key.
    * Prepare only one pass ahead, using the very same notes for the scheduler
@@ -391,8 +398,10 @@ export class Engine2 {
     }
     this.insert(section, index, next, seed);
     return () => {
-      if (generation !== this.generation || this.piece.sections[section].phrases[index] !== next) return false;
-      this.insert(section, index, current, oldSeed);
+      if (generation !== this.generation || this.edits[id] !== seed) return false;
+      // Another tune may have changed the phrase from back then.
+      this.insert(section, index, oldSeed === undefined ? this.piece.originalSections![section].phrases[index]
+        : composeVariation(this.piece, section, index, oldSeed), oldSeed);
       if (oldSeed === undefined) delete this.edits[id];
       return true;
     };

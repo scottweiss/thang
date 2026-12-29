@@ -1,5 +1,5 @@
 import { decodeTake, encodeTake, type Take } from '../engine2/take';
-import { MOODS } from './moods';
+import { bandName } from './names';
 
 export interface Saved {
   name: string;
@@ -9,7 +9,7 @@ export interface Saved {
 
 // Reloading an edit keeps the take. A fresh session gets a new seed.
 // Explicit saves and the volume setting belong to the whole browser.
-const storage = (key: string) => key === 'last' ? sessionStorage : localStorage;
+const storage = (key: string) => key === 'last' || key === 'wall' ? sessionStorage : localStorage;
 
 export function read(key: string): string | null {
   try { return storage(key).getItem('thang.' + key); } catch { return null; }
@@ -35,10 +35,10 @@ export function saveLibrary(items: Saved[]): boolean {
   return write(STORAGE, JSON.stringify(items));
 }
 
-export function savedTake(take: Take, count: number): Saved {
-  return {
-    recipe: encodeTake(take),
-    name: `${MOODS[take.mood].name} ${String(count + 1).padStart(2, '0')}`,
-    savedAt: Date.now(),
-  };
+/** The same band can be saved more than once, with another mix or pass. */
+export function savedTake(take: Take, items: Saved[]): Saved {
+  const band = bandName(take.seed);
+  let name = band;
+  for (let i = 2; items.some(item => item.name === name); i++) name = `${band} ${i}`;
+  return { recipe: encodeTake(take), name, savedAt: Date.now() };
 }

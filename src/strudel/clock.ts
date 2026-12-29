@@ -11,7 +11,6 @@ export function audioTimers(ctx: BaseAudioContext, tick: () => void) {
     setInterval(callback: () => void, ms: number) {
       const period = Math.min(ms / 1000, 0.05);
       let deadline = ctx.currentTime;
-      let previous = deadline;
       let pulse: ConstantSourceNode;
       const queryAt = (time: number) => {
         queryTime = time;
@@ -28,13 +27,11 @@ export function audioTimers(ctx: BaseAudioContext, tick: () => void) {
           pulse.disconnect();
           schedule();
           const now = ctx.currentTime;
-          if (now - previous >= 0.1) {
-            // Cyclist discards overdue queries, but sounds their notes
-            // 100 ms later. After a stall, first query the recoverable
-            // 75 ms of that window. Leave 25 ms for audio setup and nudge.
-            queryAt(now - 0.075);
-          }
-          previous = now;
+          // Cyclist discards overdue queries, but sounds their notes 100 ms
+          // later. After a stall, or a slow start, first query the
+          // recoverable 75 ms of that window. Leave 25 ms for audio setup
+          // and nudge. In time, there is nothing left to query here.
+          queryAt(now - 0.075);
           // Extend Cyclist's fixed 200 ms lookahead by two ticks. Its
           // query cursor prevents duplicates and its original phase sets
           // note times. The transport below always reads real audio time.

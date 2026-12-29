@@ -19,6 +19,25 @@ export interface Take {
   patches: Patches;
   edits: Record<string, number>;
   hook?: Hook;
+  /** What the letters on stage say, unless it is the name of the mood. */
+  word?: string;
+}
+
+export const LONGEST_WORD = 16;
+/** What the stage has no letters for */
+const SPELLINGS: Record<string, string> = {
+  'ß': 'ss', 'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i', '’': "'", '‘': "'", '–': '-', '—': '-', '❤': '♥',
+};
+
+/** As much of a text as the letters on stage can spell. */
+export function wordOf(text: string): string | undefined {
+  const word = text.replace(/<3/g, '♥').replace(/[^\0-\x7f]/g, char => {
+    const small = char.toLowerCase(), spelling = SPELLINGS[small] ?? char;
+    return char === small ? spelling : spelling.toUpperCase();
+  }).normalize('NFD')
+    .replace(/\s+/g, ' ').replace(/[^\w&!?'.+♥ -]|_/g, '').trim().slice(0, LONGEST_WORD).trim()
+    .replace(/(^|[^a-z'])([a-z])/gi, (_, before, letter) => before + letter.toUpperCase());
+  return /[\w&!?♥]/.test(word) ? word : undefined;
 }
 
 export function takeOf(engine: Engine2, mix = defaultMix(), patches: Patches = {}): Take {
@@ -53,6 +72,7 @@ export function encodeTake(take: Take): string {
   for (const [id, seed] of Object.entries(take.edits)) params.set('r' + id, String(seed));
   if (mix.solo) params.set('solo', mix.solo);
   if (take.hook) params.set('h', encodeHook(take.hook));
+  if (take.word) params.set('n', take.word);
   return params.toString();
 }
 
@@ -61,7 +81,8 @@ export function decodeTake(hash: string): Take | null {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
   const mood = ENGINE2_MOODS.find(m => m === p.get('m'));
   const root = KEYS.find(k => k === p.get('k'));
-  if (p.get('v') !== '1' || !mood || !root || new Set(p.keys()).size !== p.size) return null;
+  const names = [...p.keys()];
+  if (p.get('v') !== '1' || !mood || !root || new Set(names).size !== names.length) return null;
   const number = (key: string, min: number, max: number) => {
     const raw = p.get(key);
     if (!raw || !/^\d+$/.test(raw)) return null;
@@ -82,6 +103,7 @@ export function decodeTake(hash: string): Take | null {
   }
   const hook = p.has('h') ? decodeHook(p.get('h')!) : undefined;
   if (hook === null) return null;
+  const word = wordOf(p.get('n') ?? '');
   const mix = defaultMix();
   const patches: Patches = {};
   for (const role of ROLES) {
@@ -95,5 +117,5 @@ export function decodeTake(hash: string): Take | null {
     }
     if (role === p.get('solo')) mix.solo = role;
   }
-  return { mood, seed, generation, root, tempo, swing: swing / 100, mix, patches, edits, ...(hook && { hook }) };
+  return { mood, seed, generation, root, tempo, swing: swing / 100, mix, patches, edits, ...(hook && { hook }), ...(word && { word }) };
 }

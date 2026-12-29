@@ -3,10 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101012">
-  <meta name="description" content="An endless generative music player. Choose a mood, shape your mix and export your favorite takes.">
+  <meta name="theme-color" content="#f7a8b8">
+  <meta name="description" content="Twelve moods, a new clay band every time, and music that never ends. Hum a tune and they play it.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="thang">
+  <meta property="og:description" content="Twelve moods, a new clay band every time, and music that never ends. Hum a tune and they play it.">
+  <meta property="og:url" content="https://scottweiss.github.io/thang/">
+  <meta property="og:image" content="https://scottweiss.github.io/thang/card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Seven clay creatures sing on top of the word THANG in giant yellow letters.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="/thang.svg">
   <title>thang</title>
+  <script>
+    // The wall of the last visit, before anything else has loaded.
+    try { document.documentElement.style.background = sessionStorage.getItem('thang.wall') } catch {}
+  </script>
 </head>
 <body>
   <div id="app"></div>

@@ -145,6 +145,27 @@ describe('a band built around a hook', () => {
     engine.setHook(undefined);
     expect(engine.getPiece().sections.every(s => s.phrases.every(p => !p.tune))).toBe(true);
   });
+
+  it('can come and go without keeping older variations from being taken back', () => {
+    for (const mood of ENGINE2_MOODS) {
+      const engine = new Engine2(mood, 4021);
+      engine.seekSection(2);
+      const sections = [engine.getPiece().sections];
+      const undos = [1, 2].map(seed => {
+        const undo = engine.varyPhrase(seed);
+        sections.push(engine.getPiece().sections);
+        return undo;
+      });
+      engine.setHook(ode);
+      engine.setHook(undefined);
+      expect(undos[1](), mood).toBe(true);
+      expect(engine.getPiece().sections, mood).toEqual(sections[1]);
+      expect(undos[0](), mood).toBe(true);
+      expect(engine.getPiece().sections, mood).toEqual(sections[0]);
+      expect(engine.getEdits()).toEqual({});
+      expect(undos[0]()).toBe(false);
+    }
+  });
 });
 
 describe('stepPitch', () => {

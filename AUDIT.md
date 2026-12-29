@@ -101,7 +101,7 @@ The final checks passed 149 unit and event tests, 18 browser tests and three ext
 - **Files** — The sampler consists of twelve four-bar WAV exports with chapter points, level matching and short fades. The original loops use 44.1 kHz stereo PCM16. The accompanying MIDI files contained 1,263 matched notes on 66 instrument tracks. The two formats share the score and tempo.
 - **Full arrangement** — A Trance pass at 134 BPM produced a 4,599,564-frame stereo WAV including the release, with no silent seconds during the music. Its six MIDI tracks had 1,842 paired notes and markers for all five sections. Live playback reached the next pass during export.
 - **Recall** — Reopening the twelve example takes reproduced the four chords of each sampler clip. Reopening the three Trance passes reproduced all 32 four-bar phrases of chord symbols from the continuous recording.
-- **Interface** — Browser checks cover the keyboard, library, instrument changes, variation undo, links, playback during export and automated accessibility scans of six states at 1280, 390 and 320 pixels. The landscape stops animating when hidden, offscreen, paused or reduced motion is requested.
+- **Interface** — Browser checks cover the keyboard, library, instrument changes, variation undo, links, playback during export and automated accessibility scans of six states at 1280, 390 and 320 pixels. The stage stops drawing when hidden or offscreen, and a minute after the last sign of life once the band is asleep. With reduced motion, it only changes between still pictures.
 - **Build** — A separate clean install, type check, unit tests and production build succeeded. The online drum manifest check matched all 35 sample paths.
 
 ### Limits

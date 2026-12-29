@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Engine2, ENGINE2_MOODS } from './engine';
-import { decodeTake, encodeTake, fromTake, takeOf } from './take';
+import { decodeTake, encodeTake, fromTake, takeOf, wordOf } from './take';
 import { DRUM_KITS, PATCHES, patchVoicing } from './patches';
 import { gainFor } from './mix';
 import gm from '@strudel/soundfonts/gm.mjs';
@@ -39,6 +39,16 @@ describe('playback links and saved takes', () => {
     expect(decodeTake(sample + '&' + 'x'.repeat(900))).toBeNull();
   });
 
+  it('carries the word on stage, and only what the letters can spell', () => {
+    const take = decodeTake(sample + '&n=anna+%E2%99%A5+ben')!;
+    expect(take.word).toBe('Anna ♥ Ben');
+    expect(decodeTake(encodeTake(take))).toEqual(take);
+    expect(decodeTake(sample + '&n=%3Cb%3E%F0%9F%8E%89')?.word).toBe('B');
+    for (const nothing of ['', '&n=', '&n=+', '&n=%F0%9F%8E%89', '&n=-+-', '&n=%E5%B1%B1']) {
+      expect(decodeTake(sample + nothing), nothing).toEqual(decodeTake(sample));
+    }
+  });
+
   it('replaces a whole kit without mutating the groove, dynamics or original', () => {
     const original = new Engine2('trance', 23).getPiece().voicing;
     const updated = patchVoicing(original, { pulse: 'AkaiMPC60', lead: 'piano' });
@@ -73,5 +83,22 @@ describe('playback links and saved takes', () => {
         }
       }
     }
+  });
+});
+
+describe('a word for the stage', () => {
+  it.each([
+    ['olga', 'Olga'], ['  anna   maria ', 'Anna Maria'], ['Zoë Müller', 'Zoe Muller'], ['Strauß', 'Strauss'], ['ØRSTED', 'ORSTED'],
+    ['Łukasz', 'Lukasz'], ["d’Arc's", "D'Arc's"], ['Mum <3 Dad', 'Mum ♥ Dad'], ['Mum ❤️ Dad', 'Mum ♥ Dad'], ['40!', '40!'],
+    ['snake_case', 'Snakecase'], ['A&B', 'A&B'], ['<script>', 'Script'], ['Merry Christmas!', 'Merry Christmas!'],
+    ['a rather long sentence', 'A Rather Long Se'],
+  ])('reads %s as %s', (text, word) => {
+    expect(wordOf(text)).toBe(word);
+    // Reading it again changes nothing.
+    expect(wordOf(word)).toBe(word);
+  });
+
+  it('is nothing without a letter, a digit or a heart', () => {
+    for (const text of ['', '   ', '...', "'-'", '日本', '🎉']) expect(wordOf(text)).toBeUndefined();
   });
 });

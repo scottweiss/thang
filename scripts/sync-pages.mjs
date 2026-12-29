@@ -12,7 +12,7 @@ const previous = await readFile(manifest, 'utf8').then(JSON.parse, error => {
 const assets = (await readdir(new URL('assets/', build))).sort();
 
 await mkdir(new URL('assets/', site), { recursive: true });
-for (const file of [...assets.map(name => 'assets/' + name), 'thang.svg', 'render.html', 'index.html']) {
+for (const file of [...assets.map(name => 'assets/' + name), 'thang.svg', 'card.png', 'render.html', 'index.html']) {
   await copyFile(new URL(file, build), new URL(file, site));
 }
 for (const name of previous) {

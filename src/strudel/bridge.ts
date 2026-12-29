@@ -14,6 +14,8 @@ let mix = defaultMix();
 let level = 0;
 const noteListeners: ((note: NoteEvent) => void)[] = [];
 let listener: (() => void) | undefined;
+/** Stops waiting for a finger to go up. */
+let disarm = () => {};
 
 /** Start the context inside the gesture, before any dynamic imports.
  * Concurrent starts share a promise. A rejected start can be retried. */
@@ -30,6 +32,16 @@ export async function initStrudel(tick: () => void, onClosed: () => void): Promi
     if (ctx === context && ctx.state === 'closed' && listener) onClosed();
   };
   const resume = ctx.resume();
+  // A finger on its way down may still scroll, so it does not count as a
+  // gesture. On its way up it does. Once the clock runs nobody may start it
+  // again: that would undo the next pause.
+  disarm();
+  if (ctx.state !== 'running') {
+    const retry = () => void ctx.resume().catch(() => {});
+    for (const type of ['pointerup', 'touchend']) addEventListener(type, retry, true);
+    disarm = () => { for (const type of ['pointerup', 'touchend']) removeEventListener(type, retry, true); };
+    resume.then(disarm, () => {});
+  }
   if (!loading) {
     loading = import('./rack').then(async ({ createRack }) => {
       const graph = await createRack(ctx, () => listener?.());
@@ -112,11 +124,18 @@ export function hush(): void {
 }
 
 export async function suspend(): Promise<void> {
+  disarm();
   await context?.suspend();
 }
 
 export function nowSeconds(): number {
   return context?.currentTime ?? 0;
+}
+
+/** What comes out of the speakers now. The clock runs ahead of them, by a
+ * lot on wireless headphones. */
+export function heardSeconds(): number {
+  return context ? Math.max(0, context.currentTime - (context.outputLatency || context.baseLatency || 0)) : 0;
 }
 
 /** Cyclist.now() subtracts one 50 ms tick, while its audio latency is 100 ms. */
@@ -144,11 +163,6 @@ export function nextCycle(origin = 0, grid = 0): number {
 
 export function getMasterAnalyser(): AnalyserNode | null {
   return rack?.analyser ?? null;
-}
-
-/** What the scene listens to: the finished mix before the volume control. */
-export function getSceneAnalyser(): AnalyserNode | null {
-  return rack?.scene ?? null;
 }
 
 export function recentMix() {

@@ -126,6 +126,30 @@ test('cancelling a hum closes the microphone and Play takes over from it', async
   expect(await hook(page)).toBeUndefined();
 });
 
+test('one button next to Play listens to a hum from anywhere', async ({ page }) => {
+  const now = page.locator('#humNow');
+  await page.getByRole('tab', { name: 'Mixer' }).click();
+  await now.click();
+  await expect(page.getByRole('tab', { name: 'Hook' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#hookStatus')).toContainText('Listening');
+  await expect(now).toHaveAccessibleName('Stop');
+  await now.click();
+  await expect(now).toHaveAccessibleName('Hum');
+  expect((await state(page)).status).toBe('ready');
+  // And one key. With the keys of the tune open, H is a note until someone hums.
+  await page.getByRole('tab', { name: 'Moods' }).click();
+  await page.keyboard.down('h');
+  await expect(page.locator('#hookStatus')).toContainText('Listening');
+  // Held down, it repeats.
+  await page.keyboard.down('h');
+  await expect(now).toHaveAccessibleName('Stop');
+  await page.keyboard.up('h');
+  await page.keyboard.press('h');
+  await expect(now).toHaveAccessibleName('Hum');
+  await page.keyboard.press('h');
+  await expect.poll(async () => (await state(page)).status).toBe('ready');
+});
+
 test('a blocked microphone explains itself and leaves the player usable', async ({ page }) => {
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
@@ -141,8 +165,6 @@ test('the roll draws, moves, stretches and deletes notes, and undoes each step',
   await page.locator('#roll').scrollIntoViewIfNeeded();
   await page.mouse.click(...await cell(page, 0, 0));
   expect(await notes(page)).toEqual([[0, 2, 0]]);
-  // The first note opened the audio device. Its notice moves the page once.
-  await expect(page.locator('#playbackIssue')).toBeVisible();
   await drag(page, await cell(page, 4, 2), await cell(page, 9, 2));
   expect(await notes(page)).toEqual([[0, 2, 0], [4, 6, 2]]);
   await drag(page, await cell(page, 5, 2), await cell(page, 13, 6));
@@ -166,6 +188,91 @@ test('the roll draws, moves, stretches and deletes notes, and undoes each step',
   await page.getByRole('button', { name: 'Clear' }).click();
   expect(await hook(page)).toBeUndefined();
   await expect(page.locator('#rollEmpty')).toBeVisible();
+});
+
+test('steps are taken back one by one, from band to band', async ({ page }) => {
+  const undo = () => page.keyboard.press('ControlOrMeta+z');
+  const take = () => page.evaluate(() => window.thang.runtime.take());
+  const first = await take();
+  await page.keyboard.press('n');
+  const states = [await take()];
+  for (const step of ['draw', 'r', 'r', 'draw']) {
+    if (step === 'draw') await page.mouse.click(...await cell(page, states.length * 4, 2));
+    else await page.keyboard.press(step);
+    states.push(await take());
+    expect(states[states.length - 1]).not.toEqual(states[states.length - 2]);
+  }
+  while (states.length > 1) {
+    states.pop();
+    await undo();
+    expect(await take()).toEqual(states[states.length - 1]);
+    await expect(page.locator('#news')).toHaveText('Taken back');
+  }
+  await undo();
+  expect(await take()).toEqual(first);
+
+  // A message takes back its own step, with everything that was built on it.
+  await page.locator('#inventBtn').click();
+  await page.mouse.click(...await cell(page, 30, 9));
+  await page.locator('#toast').getByRole('button', { name: 'Undo' }).click();
+  expect(await hook(page)).toBeUndefined();
+  // Nothing is left of what was drawn on top.
+  const { seed } = await take();
+  await undo();
+  expect((await take()).seed).not.toBe(seed);
+});
+
+test('every step can be taken back, whatever came in between', async ({ page }) => {
+  const undo = () => page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('b');
+  for (const at of [0, 8, 16]) await page.mouse.click(...await cell(page, at, 2));
+  expect(await notes(page)).toHaveLength(3);
+  // Another step, taken back, does not use up the ones before it.
+  await page.keyboard.press('r');
+  await undo();
+  expect(await notes(page)).toHaveLength(3);
+  await undo();
+  expect(await notes(page)).toHaveLength(2);
+  await page.getByRole('tab', { name: 'Moods' }).click();
+  await undo();
+  expect(await notes(page)).toHaveLength(1);
+  await page.getByRole('tab', { name: 'Hook' }).click();
+
+  // The button in a message means what the message says.
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('thang.library.v1') ?? '[]').length);
+  expect(await saved()).toBe(1);
+  await page.locator('#libraryBtn').click();
+  await page.getByRole('button', { name: 'Remove take' }).click();
+  expect(await saved()).toBe(0);
+  await page.mouse.click(...await cell(page, 24, 4));
+  await page.locator('#toast').getByRole('button', { name: 'Undo' }).click();
+  expect(await saved()).toBe(1);
+  expect(await notes(page)).toHaveLength(2);
+  await undo();
+  expect(await notes(page)).toHaveLength(1);
+  expect(await saved()).toBe(1);
+});
+
+test('nobody who goes by keyboard gets lost in Hook', async ({ page }) => {
+  await page.locator('#inventBtn').click();
+  const phrase = page.locator('#hookMap button').nth(3), grid = page.locator('#roll');
+  // Without a hook there is no map, and nothing to clear.
+  await page.locator('#clearHook').focus();
+  await page.keyboard.press('Enter');
+  await expect(phrase).toBeHidden();
+  await expect(grid).toBeFocused();
+  await page.locator('#toast').getByRole('button', { name: 'Undo' }).press('Enter');
+  await expect(phrase).toBeVisible();
+  await expect(grid).toBeFocused();
+  await phrase.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(phrase).toBeHidden();
+  await expect(grid).toBeFocused();
+  // Another take draws a new map.
+  await page.locator('#inventBtn').click();
+  await phrase.focus();
+  await page.keyboard.press('n');
+  await expect(phrase).toBeFocused();
 });
 
 test('letters play notes only while Hook is open, and two bars can be caught from the running band', async ({ page }) => {
@@ -206,10 +313,14 @@ test('free playing opens the device, ends by itself and starts the band', async 
   await page.locator('#recordBtn').click();
   await expect(page.locator('#hookStatus')).toContainText('any speed');
   await expect.poll(async () => (await state(page)).status).toBe('listening');
-  for (const [key, time] of [['a', 330], ['s', 330], ['d', 660], ['a', 330], ['d', 330], ['g', 660]] as const) {
-    await page.keyboard.down(key);
+  const send = (type: string, keys: string) => page.evaluate(([type, keys]) => {
+    for (const key of keys) document.body.dispatchEvent(new KeyboardEvent(type, { code: 'Key' + key, key, bubbles: true }));
+  }, [type, keys]);
+  // Of two keys that go down together, the later one counts.
+  for (const [keys, time] of [['A', 330], ['S', 330], ['FD', 660], ['A', 330], ['D', 330], ['G', 660]] as const) {
+    await send('keydown', keys);
     await page.waitForTimeout(time - 40);
-    await page.keyboard.up(key);
+    await send('keyup', keys);
     await page.waitForTimeout(25);
   }
   await expect.poll(() => hook(page)).toBeTruthy();
@@ -239,7 +350,7 @@ test('the hook follows the listener to other bands, new takes, reloads and the l
   expect(await state(page)).toMatchObject({ sectionIndex: 2, phraseIndex: 1 });
 });
 
-test('jumps stay on the beat, and the landscape hears the music at zero volume', async ({ page }) => {
+test('jumps stay on the beat, and the band plays on at zero volume', async ({ page }) => {
   await page.locator('#playBtn').click();
   await expect.poll(async () => (await state(page)).phrasePosition).toBeGreaterThan(0.2);
   const offsets = await page.evaluate(async () => {
@@ -257,14 +368,18 @@ test('jumps stay on the beat, and the landscape hears the music at zero volume',
   });
   for (const beats of offsets) expect(Math.abs(beats - Math.round(beats))).toBeLessThan(0.005);
   await page.locator('#muteBtn').click();
-  const peak = (tap: 'getMasterAnalyser' | 'getSceneAnalyser') => page.evaluate(name => {
-    const node = window.thang[name]()!;
+  await expect.poll(() => page.evaluate(() => {
+    const node = window.thang.getMasterAnalyser()!;
     const data = new Float32Array(node.fftSize);
     node.getFloatTimeDomainData(data);
     return Math.max(...data.map(Math.abs));
-  }, tap);
-  await expect.poll(() => peak('getMasterAnalyser')).toBeLessThan(0.0001);
-  await expect.poll(() => peak('getSceneAnalyser')).toBeGreaterThan(0.002);
+  })).toBeLessThan(0.0001);
+  const notes = await page.evaluateHandle(() => {
+    const heard: number[] = [];
+    window.thang.onNote(note => heard.push(note.time));
+    return heard;
+  });
+  await expect.poll(() => notes.evaluate(heard => heard.length)).toBeGreaterThan(4);
 });
 
 test('an exported file contains the tune', async ({ page }) => {

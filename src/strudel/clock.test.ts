@@ -6,7 +6,8 @@ import { audioTimers } from './clock';
 describe('the audio clock', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  async function start() {
+  /** The first note can take a while to prepare. */
+  async function start(busy = 0) {
     let pulse: { onended: (() => void) | null };
     vi.stubGlobal('ConstantSourceNode', class {
       onended = null;
@@ -22,7 +23,10 @@ describe('the audio clock', () => {
     const timers = audioTimers(clock as unknown as BaseAudioContext, tick);
     const scheduler = new Cyclist({
       ...timers,
-      onTrigger: (_hap: unknown, _deadline: number, _duration: number, _cps: number, time: number) => targets.push(time),
+      onTrigger: (_hap: unknown, _deadline: number, _duration: number, _cps: number, time: number) => {
+        if (!targets.length) clock.currentTime += busy;
+        targets.push(time);
+      },
     });
     await scheduler.setPattern(await evalPattern('s("bd*8")'), true);
     const advance = (time: number) => {
@@ -45,6 +49,14 @@ describe('the audio clock', () => {
     expect(tick).toHaveBeenCalledTimes(2);
     scheduler.stop();
     expect(pulse().onended).toBeNull();
+  });
+
+  it('loses no note when the very first queries are slow', async () => {
+    const { advance, scheduler, targets } = await start(0.08);
+    // The first wake-up is in time after those queries, but not after Play.
+    advance(1.17);
+    expect(targets[1]).toBeCloseTo(1.36);
+    scheduler.stop();
   });
 
   it('keeps the eighth notes and transport in phase during a 320 ms main-thread stall', async () => {

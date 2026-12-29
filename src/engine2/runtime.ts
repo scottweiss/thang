@@ -15,6 +15,7 @@ export type Transport = 'ready' | 'loading' | 'playing' | 'paused' | 'listening'
 
 const BEAT = 0.25;
 const BAR = 1;
+const PHRASE = 4;
 
 export interface RuntimeState extends EngineSnapshot {
   elapsed: number;
@@ -23,6 +24,8 @@ export interface RuntimeState extends EngineSnapshot {
   chordChanged: boolean;
   sectionChanged: boolean;
   fallback: boolean;
+  /** What the letters say instead of the name of the mood. */
+  word?: string;
 }
 
 type StateListener = (state: RuntimeState) => void;
@@ -40,21 +43,30 @@ export class Engine2Runtime {
   private engine: Engine2;
   private mix: Mix;
   private patches: Patches;
+  private word?: string;
   private status: Transport = 'ready';
   private startedAt = 0;
   private clockStartedAt = 0;
   private canResume = false;
+  /** Where the music stopped when someone took its clock to play by hand. */
+  private kept = { bar: 0, elapsed: 0 };
   private listener?: StateListener;
   private prevChord = '';
   private prevSection = '';
   private session = 0;
   private fallback = false;
+  /** The cycle up to which Strudel has the right notes. */
+  private written = 0;
   private pressed = new Set<string>();
+  /** The latest key, and when one was let go. */
+  private latest = '';
+  private released = 0;
 
   constructor(take?: Take | null) {
     this.engine = take ? fromTake(take) : new Engine2('downtempo');
     this.mix = playableMix(this.engine, take?.mix ?? defaultMix());
     this.patches = take?.patches ?? {};
+    this.word = take?.word;
   }
 
   onState(listener: StateListener): void {
@@ -63,7 +75,7 @@ export class Engine2Runtime {
   }
 
   take(): Take {
-    return takeOf(this.engine, this.mix, this.patches);
+    return { ...takeOf(this.engine, this.mix, this.patches), ...(this.word && { word: this.word }) };
   }
 
   originalVoicing() {
@@ -72,6 +84,11 @@ export class Engine2Runtime {
 
   sections() {
     return this.engine.getPiece().sections;
+  }
+
+  /** After the last one, the next pass begins. */
+  nextSection() {
+    return this.engine.getNextSection();
   }
 
   private warmSamples(): void {
@@ -98,16 +115,18 @@ export class Engine2Runtime {
       audio.setLevel(MOOD_LEVEL[this.engine.getMood()]);
       this.warmSamples();
       if (!this.canResume) {
-        this.engine.beginAt(0);
+        this.engine.beginAt(-this.kept.bar);
+        this.engine.syncToCycle(0);
         this.clockStartedAt = audio.nowSeconds();
-        this.startedAt = this.clockStartedAt;
-        await audio.evaluate(this.engine.getScheduledCode());
+        this.startedAt = this.clockStartedAt - this.kept.elapsed;
+        await this.write();
         if (session !== this.session) {
           if (this.status !== 'loading') audio.hush();
           return;
         }
       }
       this.canResume = true;
+      this.kept = { bar: 0, elapsed: 0 };
       this.status = 'playing';
       this.emit();
     } catch (error) {
@@ -129,8 +148,8 @@ export class Engine2Runtime {
 
   stop(): void {
     ++this.session;
+    this.rewind();
     audio.hush();
-    this.canResume = false;
     this.status = 'ready';
     this.engine.seekSection(0);
     this.emit();
@@ -181,20 +200,26 @@ export class Engine2Runtime {
   }
 
   private rewind(): void {
+    this.kept = { bar: 0, elapsed: 0 };
     if (!this.canResume) return;
     audio.hush();
     this.canResume = false;
   }
 
-  /** A hook belongs to the listener, so it moves to the next band. */
+  /** A hook and a word belong to the listener, so they stay for the next band. */
   setMood(mood: Mood): void {
-    if (mood !== this.engine.getMood()) this.load(takeOf(new Engine2(mood, freshSeed(), 0, this.engine.getHook())));
+    if (mood !== this.engine.getMood()) this.load({ ...takeOf(new Engine2(mood, freshSeed(), 0, this.engine.getHook())), word: this.word });
+  }
+
+  setWord(word: string | undefined): void {
+    this.word = word;
+    this.emit();
   }
 
   regenerate(): void {
     const { mood, seed } = this.engine.snapshot();
     const engine = new Engine2(mood, rerollSeed(seed), 0, this.engine.getHook());
-    this.load(takeOf(engine, this.mix, this.patches));
+    this.load({ ...takeOf(engine, this.mix, this.patches), word: this.word });
   }
 
   load(take: Take): void {
@@ -207,6 +232,7 @@ export class Engine2Runtime {
     this.startedAt = audio.nowSeconds();
     this.mix = playableMix(engine, take.mix);
     this.patches = take.patches;
+    this.word = take.word;
     this.fallback = false;
     audio.setMix(this.mix);
     audio.setLevel(MOOD_LEVEL[engine.getMood()]);
@@ -235,7 +261,8 @@ export class Engine2Runtime {
     this.refresh(true);
   }
 
-  varyPhrase(): () => void {
+  /** Returns the way back, which returns whether there still is one. */
+  varyPhrase(): () => boolean {
     const engine = this.engine;
     const { sectionIndex, phraseIndex } = engine.snapshot();
     let undo = () => false;
@@ -245,11 +272,16 @@ export class Engine2Runtime {
     });
     this.refresh(true);
     return () => {
-      if (this.engine !== engine) return;
+      if (this.engine !== engine) return false;
       const now = engine.snapshot();
-      if (now.sectionIndex !== sectionIndex || now.phraseIndex !== phraseIndex) undo();
-      else this.jump(cycle => { if (undo()) engine.beginAt(cycle); });
+      let done = false;
+      if (now.sectionIndex !== sectionIndex || now.phraseIndex !== phraseIndex) done = undo();
+      else this.jump(cycle => {
+        done = undo();
+        if (done) engine.beginAt(cycle);
+      });
       this.refresh(true);
+      return done;
     };
   }
 
@@ -298,23 +330,23 @@ export class Engine2Runtime {
   }
 
   /** Someone plays a step by hand. The first touch may have to open the
-   * audio device. A paused clock has to let go of its queued notes. */
+   * audio device. A paused clock has to let go of its queued notes, and the
+   * band goes on from the same bar later. */
   async press(id: string, step: number, velocity = 0.8): Promise<void> {
     if (this.status === 'loading') return;
-    if (this.status === 'paused') {
+    if (this.status === 'paused' && this.canResume) {
+      const { elapsed, phrasePosition } = this.snapshot();
       this.rewind();
-      this.engine.beginAt(0);
-      this.status = 'ready';
-      this.emit();
+      this.kept = { bar: Math.floor(phrasePosition), elapsed };
     }
     this.pressed.add(id);
+    this.latest = id;
     if (this.status !== 'playing') {
-      const touched = performance.now();
       await audio.initStrudel(this.tick, this.onClosed);
       audio.setLevel(MOOD_LEVEL[this.engine.getMood()]);
       this.warmSamples();
-      // Better silence than a note long after a quick tap.
-      if (!this.pressed.has(id) && performance.now() - touched > 300) return;
+      // Better silence than a note long after a quick tap, or a run as one chord.
+      if (!this.pressed.has(id) && (id !== this.latest || performance.now() - this.released > 300)) return;
     }
     const { voicing, key, tempo } = this.engine.getPiece();
     const role = voicing.lead ? 'lead' : 'color';
@@ -329,6 +361,7 @@ export class Engine2Runtime {
 
   release(id: string): void {
     this.pressed.delete(id);
+    this.released = performance.now();
     audio.releaseNote(id);
   }
 
@@ -383,15 +416,24 @@ export class Engine2Runtime {
   private tick = (): void => {
     if (this.status !== 'playing') return;
     const cycle = sanitizeCycle(audio.nowCycle(), (audio.nowSeconds() - this.clockStartedAt) * 1000);
-    if (this.engine.syncToCycle(cycle)) this.refresh();
+    this.engine.syncToCycle(cycle);
+    // Strudel already has the phrase that begins now. Adding the one after it
+    // takes a few frames, and nobody should stumble on the first beat.
+    if (cycle > this.written - PHRASE + 0.3) this.refresh();
     else this.emit();
   };
+
+  /** The phrase that plays and the one after it. */
+  private write(): Promise<void> {
+    this.written = this.engine.getPhraseStartCycle() + 2 * PHRASE;
+    // Only application-generated programs cross this boundary.
+    return audio.evaluate(this.engine.getScheduledCode());
+  }
 
   private refresh(force = false): void {
     if (this.canResume) {
       const session = this.session;
-      // Only application-generated programs cross this boundary.
-      void audio.evaluate(this.engine.getScheduledCode()).catch(error => {
+      void this.write().catch(error => {
         if (session === this.session) this.fail(error);
       });
     }
@@ -401,12 +443,13 @@ export class Engine2Runtime {
   snapshot(): RuntimeState {
     return {
       ...this.engine.snapshot(),
-      elapsed: this.canResume ? Math.max(0, audio.nowSeconds() - this.startedAt) : 0,
+      elapsed: this.canResume ? Math.max(0, audio.nowSeconds() - this.startedAt) : this.kept.elapsed,
       status: this.status,
       playing: this.status === 'playing',
       chordChanged: false,
       sectionChanged: false,
       fallback: this.fallback,
+      word: this.word,
     };
   }
 
